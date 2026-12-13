@@ -22,7 +22,6 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          # bun check comes with Bun. Newer Bun releases can change its results. Match @types/bun.
           bun-version: 1.4.4
 
       - name: Install dependencies
