@@ -259,15 +259,24 @@ export class ReqOperand {
   }
 }
 
-// reversal of comparison
 /** @type {Map<string | null, string>} */
-const CMP_REVERSE = new Map([
+const CMP_NEGATE = new Map([
   ["=", "!="],
   ["!=", "="],
   [">", "<="],
   ["<", ">="],
   [">=", "<"],
   ["<=", ">"],
+]);
+
+/** @type {Map<string | null, string>} */
+const CMP_MIRROR = new Map([
+  ["=", "="],
+  ["!=", "!="],
+  [">", "<"],
+  ["<", ">"],
+  [">=", "<="],
+  ["<=", ">="],
 ]);
 
 // original regex failed on "v-1"
@@ -312,10 +321,10 @@ export class Requirement {
   canonicalize() {
     const res = this.clone();
     if (res.rhs != null && res.isComparisonOperator()) {
-      if (res.lhs.type.cprio > res.rhs.type.cprio) // this is backwards
-      {
+      // Put the operand with the lower cprio on the left, such as memory before a constant.
+      if (res.lhs.type.cprio > res.rhs.type.cprio) {
         [res.lhs, res.rhs] = [res.rhs, res.lhs];
-        res.op = /** @type {string} */ (CMP_REVERSE.get(res.op));
+        res.op = /** @type {string} */ (CMP_MIRROR.get(res.op));
       }
     }
     return res;
@@ -338,9 +347,9 @@ export class Requirement {
   isComparisonOperator() {
     return this.op !== null && ["=", "!=", ">", ">=", "<", "<="].includes(this.op);
   }
-  reverseComparison() {
+  negateComparison() {
     if (this.isComparisonOperator()) {
-      this.op = /** @type {string} */ (CMP_REVERSE.get(this.op));
+      this.op = /** @type {string} */ (CMP_NEGATE.get(this.op));
     }
   }
   isTerminating() {

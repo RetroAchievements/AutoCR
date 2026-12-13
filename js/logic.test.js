@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { CodeNote, CodeNoteSet } from "./achievements";
 import { LogicExplainer } from "./explainer";
-import { ConditionFormatter, Logic, MemSize, Requirement } from "./logic";
+import { ConditionFormatter, Logic, MemSize, ReqType, Requirement } from "./logic";
 
 const array =
   "[4x16 bytes] Items\n|0x00: [8-bit] State\n0 = Idle\n1 = Ready\n|0x04: [8-bit] Flags\nBit0 = Active\n|0x08: [Float] Ratio\n0.5 = Half";
@@ -38,6 +38,24 @@ describe("requirement copies", () => {
 
     expect(req.clone().hits).toBe(5);
     expect(req.canonicalize().hits).toBe(5);
+  });
+});
+
+describe("requirement canonical form", () => {
+  it.each([
+    ["5>0xH001000", "<"],
+    ["5>=0xH001000", "<="],
+    ["5<0xH001000", ">"],
+    ["5<=0xH001000", ">="],
+    ["5=0xH001000", "="],
+    ["5!=0xH001000", "!="],
+    ["0xH001000>5", ">"],
+  ])("canonicalizes %s to memory %s constant", (text, op) => {
+    const req = Requirement.fromString(text).canonicalize();
+
+    expect(req.lhs.type).toBe(ReqType.MEM);
+    expect(req.op).toBe(op);
+    expect(req.rhs?.type).toBe(ReqType.VALUE);
   });
 });
 

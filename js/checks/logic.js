@@ -163,7 +163,7 @@ function invert_req(req) {
   } else if (copy.flag === ReqFlag.ORNEXT) {
     copy.flag = ReqFlag.ANDNEXT;
   }
-  copy.reverseComparison();
+  copy.negateComparison();
   return copy;
 }
 
