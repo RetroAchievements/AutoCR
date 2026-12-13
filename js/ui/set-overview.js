@@ -1,15 +1,18 @@
 /* oxlint-disable react/static-components */
 /** @import { ReactNode } from "react" */
+/** @import { Achievement, Leaderboard } from "../achievements" */
 import { useEffect, useRef, Fragment } from "react";
 import { AssetState } from "../achievements";
 import { ReqFlag, toDisplayHex } from "../logic";
 import { ConsoleIcon, KeywordList, AssetFeedback, SetBadge } from "./shared";
 import { game } from "./state";
 
+/** @param {{ setup: (canvas: HTMLCanvasElement) => void }} props */
 function ChartCanvas({ setup }) {
-  const graph = useRef(null);
+  const graph = useRef(/** @type {HTMLCanvasElement | null} */ (null));
   useEffect(() => {
-    setup(graph.current);
+    // Effects run after mount, when the ref holds the canvas.
+    setup(/** @type {HTMLCanvasElement} */ (graph.current));
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return <canvas ref={graph} />;
@@ -45,16 +48,18 @@ export function AchievementSetOverview() {
     }
     // oxlint-disable-next-line no-unused-vars
     const notestats = game.notes.feedback.stats;
+    // generate_set_stats sets missing_notes whenever the game has code notes, checked above.
     const setstats = game.set.feedback.stats;
+    const missing_notes = /** @type {Map<number, string[]>} */ (setstats.missing_notes);
     return (
       <>
         <li>Code Notes:</li>
         <ul>
           <li>
             <details>
-              <summary>Missing code notes: {setstats.missing_notes.size} (click to expand)</summary>
+              <summary>Missing code notes: {missing_notes.size} (click to expand)</summary>
               <ul>
-                {[...setstats.missing_notes.entries()]
+                {[...missing_notes.entries()]
                   .sort(([a, _1], [b, _2]) => a - b)
                   .map(([addr, loc]) => (
                     <Fragment key={addr}>
@@ -99,6 +104,7 @@ export function AchievementSetOverview() {
     );
   }
 
+  /** @param {{ x: number | Achievement[] }} props */
   function ShowPercentage({ x }) {
     if (Array.isArray(x)) {
       x = x.length;
@@ -162,6 +168,7 @@ export function AchievementSetOverview() {
         <ChartCanvas
           setup={(canvas) => {
             const chartdata = [...stats.achievement_type.entries()];
+            /** @type {Record<string, string>} */
             const COLORS = {
               "": "#FBDD70",
               progression: "#8DD7E1",
@@ -230,7 +237,9 @@ export function AchievementSetOverview() {
             <ul>
               {[...stats.all_flags].sort().map((k) => (
                 <li key={k.name}>
-                  <code>{k.name}</code> used in {stats.using_flag.get(k).size} achievements
+                  <code>{k.name}</code> used in{" "}
+                  {/** @type {Set<Achievement | Leaderboard>} */ (stats.using_flag.get(k)).size}{" "}
+                  achievements
                 </li>
               ))}
               <li>

@@ -56,9 +56,19 @@ const VERB_FORM_RE = /(?:ing|in'|ed)$/;
 // Every rule returns a decision: { cap, reason }.
 //   cap:    true = capitalize, false = lowercase, null = leave the word as written
 //   reason: completes a sentence about the word, shown in the feedback: "On" → "on": seems to be used as a preposition
+/** @typedef {{ cap: boolean | null, reason: string }} Decision */
+/** @typedef {(title: Title, i: number, prev: string | null, next: string | null) => Decision} ContextRule */
+
+/** @param {string} reason @returns {Decision} */
 const capital = (reason) => ({ cap: true, reason });
+/** @param {string} reason @returns {Decision} */
 const lower = (reason) => ({ cap: false, reason });
+/** @param {string} reason @returns {Decision} */
 const keep = (reason) => ({ cap: null, reason });
+
+// "by now", "by then", "by far"
+/** @type {ReadonlySet<string | null>} */
+const BY_PHRASE_ENDINGS = new Set(["now", "then", "far"]);
 
 const AS_PREPOSITION = "seems to be used as a preposition";
 const AS_LETTER = "is used as a letter (noun)";
@@ -87,7 +97,9 @@ const DEFAULT_REASON =
 // "Sit On It!" → tokens [{joint: "", word: "Sit"}, {joint: " ", word: "On"}, {joint: " ", word: "It"}], lastJoint "!"
 // Apostrophes used as single quotes go to the joints, so they work like double quotes: "Say 'The End'" →
 // words "Say", "The", "End". A trailing apostrophe closes an open quote, otherwise it stays: "Players'", "Movin'".
+/** @param {string} phrase */
 function tokenize(phrase) {
+  /** @type {{ joint: string, word: string }[]} */
   const tokens = [];
   let last = 0;
   let quoteOpen = false;
@@ -95,11 +107,15 @@ function tokenize(phrase) {
     let word = match[0];
     let start = match.index;
     let end = start + word.length;
-    const leading = LEADING_APOSTROPHE_RE.test(word) ? 0 : word.match(/^['’]*/)[0].length;
+    const leading = LEADING_APOSTROPHE_RE.test(word)
+      ? 0
+      : /** @type {RegExpMatchArray} */ (word.match(/^['’]*/))[0].length;
     if (leading > 0 || /‘\s*$/.test(phrase.slice(last, start))) {
       quoteOpen = true;
     }
-    const trailing = quoteOpen ? word.match(/['’]*$/)[0].length : 0;
+    const trailing = quoteOpen
+      ? /** @type {RegExpMatchArray} */ (word.match(/['’]*$/))[0].length
+      : 0;
     if (trailing > 0) {
       quoteOpen = false;
     }
@@ -122,23 +138,27 @@ function tokenize(phrase) {
 }
 
 // Normalized form used to look a word up in the word tables: "'Til" → "'til", "Vs." → "vs", "Don’t" → "don't"
+/** @param {string} word */
 function lookup_key(word) {
   return word.toLowerCase().replaceAll("’", "'").replace(/\.$/, "");
 }
 
 // "'til" → "'Til", "hELLO" → "Hello"
+/** @param {string} word */
 function capitalize(word) {
   const i = word.search(/\p{L}/u);
   return i < 0 ? word : word.slice(0, i) + word[i].toUpperCase() + word.slice(i + 1).toLowerCase();
 }
 
 // "NES", "CLASSIC" (single letters like "A" don't count)
+/** @param {string} word */
 function is_all_caps(word) {
   const letters = word.replaceAll(/[^\p{L}]/gu, "");
   return letters.length >= 2 && letters === letters.toUpperCase();
 }
 
 // "iPhone", "McDonald", "PlayStation"
+/** @param {string} word */
 function has_inner_capital(word) {
   const i = word.search(/\p{L}/u);
   return i >= 0 && /\p{Lu}/u.test(word.slice(i + 1).replaceAll(/[^\p{L}]/gu, ""));
@@ -146,20 +166,23 @@ function has_inner_capital(word) {
 
 // Possible base forms of a verb, to look it up in PHRASAL_VERBS. Guesses all candidates rather than being exact:
 // "stopped" → stop, "carries" → carry, "running" → run, "took" → take, "movin'" → move
+/** @param {string} word */
 function verb_stems(word) {
   const w = word.toLowerCase().replaceAll("’", "'");
   const stems = new Set([w]);
+  /** @param {string} stem */
   const add = (stem) => {
     if (stem.length >= 2) {
       stems.add(stem);
     }
   };
   // doubled consonant before the suffix: "stopped", "running"
+  /** @param {string} suffix */
   const doubled = (suffix) =>
     w.length > suffix.length + 2 && w.at(-suffix.length - 1) === w.at(-suffix.length - 2);
 
   if (IRREGULAR_VERBS.has(w)) {
-    stems.add(IRREGULAR_VERBS.get(w));
+    stems.add(/** @type {string} */ (IRREGULAR_VERBS.get(w)));
   }
   if (w.endsWith("ies") || w.endsWith("ied")) {
     add(w.slice(0, -3) + "y");
@@ -193,6 +216,7 @@ function verb_stems(word) {
 
 // A tokenized title with questions about word i's surroundings. Word i is preceded by joint i (see tokenize).
 class Title {
+  /** @param {string} phrase */
   constructor(phrase) {
     const { tokens, lastJoint } = tokenize(phrase);
     this.tokens = tokens;
@@ -204,14 +228,17 @@ class Title {
     return this.tokens.length;
   }
 
+  /** @param {number} i */
   word(i) {
     return this.tokens[i].word;
   }
 
+  /** @param {number} i */
   jointBefore(i) {
     return i < this.length ? this.tokens[i].joint : this.lastJoint;
   }
 
+  /** @param {number} i */
   startsClause(i) {
     const joint = this.tokens[i].joint;
     if (i === 0) {
@@ -220,50 +247,61 @@ class Title {
     return !TRAILING_DASH_RE.test(joint) && CLAUSE_START_RE.test(joint);
   }
 
+  /** @param {number} i */
   endsClause(i) {
     return i === this.length - 1 || CLAUSE_END_RE.test(this.tokens[i + 1].joint);
   }
 
   // previous/next word within the same clause, or null
+  /** @param {number} i */
   prevKey(i) {
     return i > 0 && !this.startsClause(i) ? this.keys[i - 1] : null;
   }
 
+  /** @param {number} i */
   nextKey(i) {
     return i + 1 < this.length && !this.startsClause(i + 1) ? this.keys[i + 1] : null;
   }
 
   // previous/next word if only whitespace separates it from word i ("Fly like a", not "Fly, like" or "Fly-Like")
+  /** @param {number} i */
   adjacentPrev(i) {
     return this.plainBefore(i) ? this.keys[i - 1] : null;
   }
 
+  /** @param {number} i */
   adjacentNext(i) {
     return this.plainAfter(i) ? this.keys[i + 1] : null;
   }
 
+  /** @param {number} i */
   plainBefore(i) {
     return i > 0 && WHITESPACE_RE.test(this.tokens[i].joint);
   }
 
+  /** @param {number} i */
   plainAfter(i) {
     return i + 1 < this.length && WHITESPACE_RE.test(this.tokens[i + 1].joint);
   }
 
+  /** @param {number} i */
   hyphenBefore(i) {
     return HYPHEN_RE.test(this.tokens[i].joint);
   }
 
+  /** @param {number} i */
   hyphenAfter(i) {
     return i + 1 < this.length && HYPHEN_RE.test(this.tokens[i + 1].joint);
   }
 
+  /** @param {number} i */
   quoteAfter(i) {
     return i + 1 < this.length && OPENING_QUOTE_RE.test(this.tokens[i + 1].joint);
   }
 
   // Does an object follow word i? Then a particle is a preposition ("Sit on It") rather than an adverb
   // ("Time Went By So Fast", "Better Off Without You").
+  /** @param {number} i */
   followedByObject(i) {
     const next = this.nextKey(i);
     if (next === null) {
@@ -279,6 +317,7 @@ class Title {
   }
 
   // Is particle i part of a phrasal verb, directly or after a pronoun? "Turn Off the Lights", "Pick It Up"
+  /** @param {number} i */
   precededByPhrasalVerb(i) {
     const particle = this.keys[i];
     const verbs = PHRASAL_VERBS.get(particle);
@@ -305,6 +344,7 @@ class Title {
 
 // up, out, off, on, in, by, over, down: a preposition (lowercase) takes an object, an adverb (capitalized) doesn't.
 // "Sit on It", "Turn Off the Lights", "Come out of the Shadows", "Moving Up in the World"
+/** @type {ContextRule} */
 function decide_particle(title, i) {
   const particle = title.keys[i];
   const next = title.nextKey(i);
@@ -321,7 +361,7 @@ function decide_particle(title, i) {
   if (title.adjacentNext(i) === "of") {
     return lower('is part of a compound preposition ("out of")');
   }
-  if (particle === "by" && ["now", "then", "far"].includes(next)) {
+  if (particle === "by" && BY_PHRASE_ENDINGS.has(next)) {
     return lower('is part of a compound preposition ("by now")');
   }
   if (ADVERB_BIASED.has(particle) && VERB_FORM_RE.test(title.adjacentPrev(i) ?? "")) {
@@ -335,6 +375,7 @@ function decide_particle(title, i) {
 
 // past, plus: a preposition before an object ("Snuck past the Star", "Two plus Two"),
 // a noun or adjective after a determiner ("Ghosts of the Past"), an adverb before a clause boundary ("Rush Past: Bonus").
+/** @type {ContextRule} */
 function decide_past_or_plus(title, i, prev, next) {
   if (DETERMINERS.has(title.adjacentPrev(i))) {
     return capital(AS_NOUN_OR_ADJECTIVE);
@@ -347,6 +388,7 @@ function decide_past_or_plus(title, i, prev, next) {
 
 // near, mid: a preposition before a determiner ("Bonus Hole near the Worm Holes", "mid the Chaos"),
 // a noun or adjective after one ("In the Near Future"), otherwise an adjective or adverb ("Near Miss").
+/** @type {ContextRule} */
 function decide_near_or_mid(title, i, prev, next) {
   if (DETERMINERS.has(prev)) {
     return capital(AS_NOUN_OR_ADJECTIVE);
@@ -359,6 +401,7 @@ function decide_near_or_mid(title, i, prev, next) {
 
 // till, til, thru (short for "until" / "through"): a conjunction when a clause follows ("Hop 'Til You Drop",
 // "Wait Till I Come"), otherwise a preposition ("Party till Dawn").
+/** @type {ContextRule} */
 function decide_till_or_thru(title, i, prev, next) {
   if (CLAUSE_STARTERS.has(next)) {
     return capital("is used as a conjunction");
@@ -370,69 +413,74 @@ function decide_till_or_thru(title, i, prev, next) {
 // (title, i, prev, next) → decision.
 // prev and next are the neighboring words' lookup keys, or null at a clause boundary.
 const CONTEXT_RULES = new Map([
-  ...[...PARTICLES].map(
-    (p) => /** @type {[string, typeof decide_particle]} */ ([p, decide_particle]),
+  ...[...PARTICLES].map((p) => /** @type {[string, ContextRule]} */ ([p, decide_particle])),
+  ...Object.entries(
+    /** @type {Record<string, ContextRule>} */ ({
+      // the letter in "Q&A", compounds ("A-Rank", "Type-A"), grades ("A+") and initials ("A. Wesker"); a title or
+      // subtitle ending in "A" ("Plan A") is capitalized before this rule runs. Anywhere else it is the article: a
+      // mid-title letter A ("Stage A Boss", "Sonata in A Major") is rare enough that RA writing policy asks for the
+      // title to be reworded instead.
+      a(title, i) {
+        if (title.jointBefore(i).includes("&") || title.jointBefore(i + 1).includes("&")) {
+          return capital(AS_LETTER);
+        }
+        const hyphenBefore = title.hyphenBefore(i);
+        const hyphenAfter = title.hyphenAfter(i);
+        if (hyphenBefore && hyphenAfter) {
+          return lower("is an article inside a hyphenated compound");
+        }
+        // the article is always followed by a plain space, never by "+" or "."
+        if (hyphenBefore || hyphenAfter || !title.plainAfter(i) || title.word(i).endsWith(".")) {
+          return capital(AS_LETTER);
+        }
+        return lower(
+          "is an article (if it is meant as the letter A, please reword the title to avoid a capital A)",
+        );
+      },
+      // a conjunction before a clause ("Faster Than They Appear"), otherwise a preposition ("Stranger than Fiction")
+      than(title, i, prev, next) {
+        if (CLAUSE_STARTERS.has(next) || (prev === "said" && next === "done")) {
+          return capital("is used as a conjunction");
+        }
+        return lower("is used as a preposition");
+      },
+      // a preposition after "it", "smells", ... or before an article ("Bend It like Jordan", "Fly like a Bird"),
+      // a verb after a subject or auxiliary ("I Like a Challenge", "Don't You Like Trains?"),
+      // otherwise a verb, adjective or conjunction ("I Like Trains", "Party Like It's 2025")
+      like(title, i) {
+        const before = title.adjacentPrev(i);
+        if (LIKE_PREPOSITION_AFTER.has(before)) {
+          return lower(AS_PREPOSITION);
+        }
+        if (CLAUSE_STARTERS.has(before)) {
+          return capital("is used as a verb");
+        }
+        if (ARTICLES.has(title.adjacentNext(i))) {
+          return lower(AS_PREPOSITION);
+        }
+        return capital("is probably used as a verb, an adjective or a conjunction");
+      },
+      past: decide_past_or_plus,
+      plus: decide_past_or_plus,
+      near: decide_near_or_mid,
+      mid: decide_near_or_mid,
+      thru: decide_till_or_thru,
+      til: decide_till_or_thru,
+      "'til": decide_till_or_thru,
+      "'till": decide_till_or_thru,
+      till: decide_till_or_thru,
+    }),
   ),
-  ...Object.entries({
-    // the letter in "Q&A", compounds ("A-Rank", "Type-A"), grades ("A+") and initials ("A. Wesker"); a title or
-    // subtitle ending in "A" ("Plan A") is capitalized before this rule runs. Anywhere else it is the article: a
-    // mid-title letter A ("Stage A Boss", "Sonata in A Major") is rare enough that RA writing policy asks for the
-    // title to be reworded instead.
-    a(title, i) {
-      if (title.jointBefore(i).includes("&") || title.jointBefore(i + 1).includes("&")) {
-        return capital(AS_LETTER);
-      }
-      const hyphenBefore = title.hyphenBefore(i);
-      const hyphenAfter = title.hyphenAfter(i);
-      if (hyphenBefore && hyphenAfter) {
-        return lower("is an article inside a hyphenated compound");
-      }
-      // the article is always followed by a plain space, never by "+" or "."
-      if (hyphenBefore || hyphenAfter || !title.plainAfter(i) || title.word(i).endsWith(".")) {
-        return capital(AS_LETTER);
-      }
-      return lower(
-        "is an article (if it is meant as the letter A, please reword the title to avoid a capital A)",
-      );
-    },
-    // a conjunction before a clause ("Faster Than They Appear"), otherwise a preposition ("Stranger than Fiction")
-    than(title, i, prev, next) {
-      if (CLAUSE_STARTERS.has(next) || (prev === "said" && next === "done")) {
-        return capital("is used as a conjunction");
-      }
-      return lower("is used as a preposition");
-    },
-    // a preposition after "it", "smells", ... or before an article ("Bend It like Jordan", "Fly like a Bird"),
-    // a verb after a subject or auxiliary ("I Like a Challenge", "Don't You Like Trains?"),
-    // otherwise a verb, adjective or conjunction ("I Like Trains", "Party Like It's 2025")
-    like(title, i) {
-      const before = title.adjacentPrev(i);
-      if (LIKE_PREPOSITION_AFTER.has(before)) {
-        return lower(AS_PREPOSITION);
-      }
-      if (CLAUSE_STARTERS.has(before)) {
-        return capital("is used as a verb");
-      }
-      if (ARTICLES.has(title.adjacentNext(i))) {
-        return lower(AS_PREPOSITION);
-      }
-      return capital("is probably used as a verb, an adjective or a conjunction");
-    },
-    past: decide_past_or_plus,
-    plus: decide_past_or_plus,
-    near: decide_near_or_mid,
-    mid: decide_near_or_mid,
-    thru: decide_till_or_thru,
-    til: decide_till_or_thru,
-    "'til": decide_till_or_thru,
-    "'till": decide_till_or_thru,
-    till: decide_till_or_thru,
-  }),
 ]);
 
 // Decides how word i should be cased and why, returning { cap, reason } (see capital/lower/keep above).
 // The checks run in order and the first match wins: words to leave alone, then first/last word, then the
 // context-dependent words, and finally the fixed Chicago lists.
+/**
+ * @param {Title} title
+ * @param {number} i
+ * @returns {Decision}
+ */
 function decide(title, i) {
   const word = title.word(i);
   const key = title.keys[i];
@@ -484,6 +532,7 @@ function decide(title, i) {
 
 // Returns the title-cased phrase and the words it changed: { suggestion, changes: [{ word, cased, reason }] }.
 // The phrase is correctly cased when changes is empty.
+/** @param {string} phrase */
 export function analyze_title_case(phrase) {
   const title = new Title(phrase);
   const words = title.tokens.map(({ word }, i) => {

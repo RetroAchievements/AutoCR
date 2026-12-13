@@ -2,6 +2,10 @@ import { Fragment } from "react";
 import { ReqType } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
 import { get_rp_notes_issues } from "./logic-notes";
+/** @import { ReactNode } from "react" */
+/** @import { Logic, Requirement } from "../logic" */
+/** @import { RichPresence, RichPresenceDisplayPart, RichPresenceDisplayString } from "../achievements" */
+/** @import { Game } from "../game" */
 /** @import { FeedbackRule } from "./issue" */
 
 /** @satisfies {Readonly<Record<string, FeedbackRule>>} */
@@ -133,7 +137,12 @@ export const RichPresenceFeedback = Object.freeze({
   },
 });
 
+/**
+ * @param {Logic} logic
+ * @param {ReactNode} context
+ */
 function* validate_condition_values(logic, context) {
+  /** @type {Set<ReqType>} */
   const memTypes = new Set([
     ReqType.MEM,
     ReqType.DELTA,
@@ -151,12 +160,16 @@ function* validate_condition_values(logic, context) {
         hasAccumulator = true;
       }
 
-      if (req.op && ["=", "!=", "<", "<=", ">", ">="].includes(req.op) && req.lhs && req.rhs) {
+      if (req.isComparisonOperator() && req.lhs && req.rhs) {
         // Only perform the limit check if we are NOT at the end of an accumulator chain
         if (!hasAccumulator) {
           if (memTypes.has(req.lhs.type) && req.rhs.type === ReqType.VALUE) {
             const limit = req.lhs.maxValue();
-            if (limit !== null && limit !== Number.POSITIVE_INFINITY && req.rhs.value > limit) {
+            if (
+              limit !== null &&
+              limit !== Number.POSITIVE_INFINITY &&
+              Number(req.rhs.value) > limit
+            ) {
               yield new Issue(
                 RichPresenceFeedback.RP_LIMIT_EXCEEDED,
                 req,
@@ -171,7 +184,11 @@ function* validate_condition_values(logic, context) {
             }
           } else if (memTypes.has(req.rhs.type) && req.lhs.type === ReqType.VALUE) {
             const limit = req.rhs.maxValue();
-            if (limit !== null && limit !== Number.POSITIVE_INFINITY && req.lhs.value > limit) {
+            if (
+              limit !== null &&
+              limit !== Number.POSITIVE_INFINITY &&
+              Number(req.lhs.value) > limit
+            ) {
               yield new Issue(
                 RichPresenceFeedback.RP_LIMIT_EXCEEDED,
                 req,
@@ -196,6 +213,10 @@ function* validate_condition_values(logic, context) {
   }
 }
 
+/**
+ * @param {RichPresenceDisplayPart} part
+ * @param {RichPresenceDisplayString} ds
+ */
 function* validate_macro_logic(part, ds) {
   const logic = part.logic;
   if (!logic) {
@@ -220,8 +241,7 @@ function* validate_macro_logic(part, ds) {
         isGroupChain = true;
       }
 
-      const isCmp = ["=", "!=", "<", "<=", ">", ">="].includes(req.op);
-      if (isCmp) {
+      if (req.isComparisonOperator()) {
         conditionalLines.push(req);
         if (req.flag && (req.flag.name === "Measured" || req.flag.name === "Measured%")) {
           yield new Issue(
@@ -323,8 +343,7 @@ function* validate_macro_logic(part, ds) {
           continue;
         }
 
-        const isCmp = ["=", "!=", "<", "<=", ">", ">="].includes(req.op);
-        if (!isCmp) {
+        if (!req.isComparisonOperator()) {
           yield new Issue(
             RichPresenceFeedback.RP_MACRO_SYNTAX_ERROR,
             req,
@@ -346,7 +365,7 @@ function* validate_macro_logic(part, ds) {
       (c) => !c.flag || !["AddAddress", "AddSource", "SubSource", "Remember"].includes(c.flag.name),
     );
     if (trueEndpoints.length === 0 && allSingletons.length > 0) {
-      trueEndpoints.push(allSingletons.at(-1));
+      trueEndpoints.push(/** @type {Requirement} */ (allSingletons.at(-1)));
     }
     if (trueEndpoints.length > 1) {
       const hasMeasured = trueEndpoints.some(
@@ -370,6 +389,7 @@ function* validate_macro_logic(part, ds) {
   }
 }
 
+/** @param {RichPresence} rp */
 function* check_rp_lookups(rp) {
   const builtInMacros = new Set([
     "Number",
@@ -428,12 +448,12 @@ function* check_rp_lookups(rp) {
         x.name.toLowerCase() === lookup.name.toLowerCase() &&
         x.name !== lookup.name,
     );
-    if (caseCollisions.length > 0 && caseCollisions.every((x) => lookup.name < x)) {
+    if (caseCollisions.length > 0 && caseCollisions.every((x) => lookup.name < x.name)) {
       const conflictList = (
         <Fragment>
           {caseCollisions.map((x, i) => (
             <Fragment key={i}>
-              {i === 0 ? "" : ", "} <code>{x}</code>
+              {i === 0 ? "" : ", "} <code>{x.name}</code>
             </Fragment>
           ))}
         </Fragment>
@@ -510,6 +530,7 @@ function* check_rp_lookups(rp) {
   }
 }
 
+/** @param {RichPresence} rp */
 function* check_rp_display_strings(rp) {
   const builtInMacros = new Set([
     "Number",
@@ -548,7 +569,6 @@ function* check_rp_display_strings(rp) {
 
         const warningFlags = new Set(["Measured", "Measured%", "MeasuredIf", "Trigger"]);
         const arithmeticFlags = new Set(["AddAddress", "AddSource", "SubSource", "Remember"]);
-        const cmpOps = new Set(["=", "!=", "<", "<=", ">", ">="]);
 
         for (const group of ds.condition.groups) {
           for (const req of group) {
@@ -564,7 +584,7 @@ function* check_rp_display_strings(rp) {
                 </ul>,
               );
             }
-            if ((!req.flag || !arithmeticFlags.has(req.flag.name)) && !cmpOps.has(req.op)) {
+            if ((!req.flag || !arithmeticFlags.has(req.flag.name)) && !req.isComparisonOperator()) {
               yield new Issue(
                 RichPresenceFeedback.RP_CONDITION_MISSING_OPERATOR,
                 req,
@@ -652,6 +672,7 @@ function* check_rp_display_strings(rp) {
   }
 }
 
+/** @param {RichPresence} rp */
 function* check_rp_dynamic(rp) {
   if (!rp.displayStrings.some((x) => !x.isDefault)) {
     if (!rp.displayStrings.some((ds) => ds.parts.some((p) => p.isMacro))) {
@@ -662,6 +683,10 @@ function* check_rp_dynamic(rp) {
   }
 }
 
+/**
+ * @param {RichPresence} rp
+ * @param {Game} game
+ */
 function* check_rp_default(rp, game) {
   const defaults = rp.displayStrings.filter((x) => x.isDefault);
   if (defaults.length === 0) {
@@ -684,6 +709,10 @@ function* check_rp_default(rp, game) {
   }
 }
 
+/**
+ * @param {RichPresence} rp
+ * @param {Game} game
+ */
 function* check_rp_notes(rp, game) {
   for (const [di, d] of rp.display.entries()) {
     if (d.condition != null) {

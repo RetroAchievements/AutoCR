@@ -1,5 +1,9 @@
 import { ReqFlag, ReqType, ConditionFormatter, PartialAccess, toDisplayHex } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { ReactNode } from "react" */
+/** @import { Game } from "../game" */
+/** @import { ChainPart } from "../achievements" */
+/** @import { Logic } from "../logic" */
 /** @import { FeedbackRule } from "./issue" */
 
 /** @satisfies {Readonly<Record<string, FeedbackRule>>} */
@@ -33,6 +37,10 @@ export const LogicNoteFeedback = Object.freeze({
   },
 });
 
+/**
+ * @param {Logic} logic
+ * @param {Game} game
+ */
 export function* check_missing_notes(logic, game) {
   // skip this if notes aren't loaded
   if (!game.notes.length) {
@@ -40,6 +48,7 @@ export function* check_missing_notes(logic, game) {
   }
 
   for (const g of logic.groups) {
+    /** @type {ChainPart[]} */
     let chain = [];
     let chainIsDynamic = false;
 
@@ -61,10 +70,10 @@ export function* check_missing_notes(logic, game) {
         if (
           chain.length === 0 &&
           (!req.lhs ||
-            !req.lhs.type.addr ||
+            !req.lhs.isMemory() ||
             !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value))
         ) {
-          if (req.lhs && req.lhs.type.addr) {
+          if (req.lhs && req.lhs.isMemory()) {
             yield new Issue(
               LogicNoteFeedback.MISSING_NOTE,
               req,
@@ -77,12 +86,12 @@ export function* check_missing_notes(logic, game) {
           continue;
         }
 
-        if (chain.length === 0 && req.lhs && req.lhs.type.addr) {
+        if (chain.length === 0 && req.lhs && req.lhs.isMemory()) {
           chain.push({ type: "base", value: req.lhs.value });
-        } else if (req.lhs && req.lhs.type.addr) {
+        } else if (req.lhs && req.lhs.isMemory()) {
           chain.push({ type: "offset", value: req.lhs.value });
         }
-        if (req.rhs && req.rhs.type.addr) {
+        if (req.rhs && req.rhs.isMemory()) {
           chain.push({ type: "offset", value: req.rhs.value });
         }
         continue;
@@ -98,7 +107,7 @@ export function* check_missing_notes(logic, game) {
 
       let lastreport = null;
       for (const operand of [req.lhs, req.rhs]) {
-        if (!operand || !operand.type || !operand.type.addr) {
+        if (!operand || !operand.isMemory()) {
           continue;
         }
 
@@ -135,6 +144,10 @@ export function* check_missing_notes(logic, game) {
   }
 }
 
+/**
+ * @param {Logic} logic
+ * @param {Game} game
+ */
 export function* check_mismatch_notes(logic, game) {
   // skip this if notes aren't loaded
   if (!game.notes.length) {
@@ -148,7 +161,7 @@ export function* check_mismatch_notes(logic, game) {
       const lastreport = null;
       if (!prev_addaddress) {
         for (const operand of [req.lhs, req.rhs]) {
-          if (!operand?.type?.addr) {
+          if (!operand?.isMemory()) {
             continue;
           }
           const note = game.notes.get(operand.value);
@@ -188,11 +201,15 @@ export function* check_mismatch_notes(logic, game) {
 const INFERRED_POINTER_DETAIL =
   "This note is interpreted as a pointer because of its plus-prefixed fields. If it describes adjacent data instead, use inline array/struct notation.";
 
+/**
+ * @param {Logic} logic
+ * @param {Game} game
+ */
 export function* check_pointers(logic, game) {
   // check for pointer comparisons against a value that is non-zero
   for (const g of logic.groups) {
     for (const req of g) {
-      if (!req.lhs?.type?.addr) {
+      if (!req.lhs?.isMemory()) {
         continue;
       }
       const note = game.notes.get(req.lhs.value);
@@ -219,13 +236,18 @@ export function* check_pointers(logic, game) {
 
 export const LOGIC_NOTE_TESTS = [check_missing_notes, check_mismatch_notes, check_pointers];
 
+/**
+ * @param {Logic} logic
+ * @param {ReactNode} where
+ * @param {Game} game
+ */
 export function* get_rp_notes_issues(logic, where, game) {
   for (const g of logic.groups) {
     let prev_addaddress = false;
     for (const req of g) {
       let lastreport = null;
       for (const operand of [req.lhs, req.rhs]) {
-        if (!operand || !operand.type || !operand.type.addr) {
+        if (!operand || !operand.isMemory()) {
           continue;
         }
         const note = game.notes.get(operand.value);

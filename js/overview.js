@@ -15,6 +15,7 @@ const MIDDLEWARE_URL = (
   new URLSearchParams(location.search).get("middleware") ?? "https://autocr-tools.vercel.app"
 ).replace(/\/+$/, "");
 
+/** @param {number} id */
 function reset_loaded(id) {
   reset_game(id);
   clearSelected();
@@ -39,9 +40,11 @@ gameIdInput.addEventListener("keyup", ({ key }) => {
 });
 
 filePicker.addEventListener("change", () => {
-  load_files(filePicker.files);
+  // A file input always has a FileList.
+  load_files(/** @type {FileList} */ (filePicker.files));
 });
 
+/** @param {Event} event */
 function __noop(event) {
   event.stopPropagation();
   event.preventDefault();
@@ -90,10 +93,12 @@ document.onkeydown = function (event) {
   }
 };
 
+/** @param {FileList} fileList */
 function load_files(fileList) {
   for (const file of fileList) {
     const idregex = file.name.match(/^(\d+)/);
-    const thisid = +idregex[1];
+    // A file name without a leading game ID throws here.
+    const thisid = +(/** @type {RegExpMatchArray} */ (idregex)[1]);
     if (thisid !== game.id) {
       reset_loaded(thisid);
     }
@@ -135,6 +140,7 @@ function update() {
   document.title = "[AutoCR] " + (game.set.title ?? "");
 }
 
+/** @param {HashChangeEvent} [event] */
 function main(event) {
   if (location.hash.startsWith("#!/")) {
     const parts = location.hash.toLowerCase().split("/");

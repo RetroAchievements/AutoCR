@@ -2,6 +2,53 @@ import { Logic, FormatType, FormatTypeMap, MemSize } from "./logic";
 import { NoteKind } from "./note-kind";
 
 /** @import { Assessment } from "./feedback" */
+/** @import { CodeNoteStats, LeaderboardStats, LogicStats, RichPresenceStats, SetStats } from "./stats" */
+
+/**
+ * @typedef {object} AchievementJSON
+ * @property {number} ID
+ * @property {string} Title
+ * @property {string} Description
+ * @property {number} Points
+ * @property {string} Author
+ * @property {string | null} Type
+ * @property {string} BadgeURL
+ * @property {number} Flags
+ * @property {string} MemAddr
+ */
+
+/**
+ * @typedef {object} LeaderboardJSON
+ * @property {number} ID
+ * @property {string} Title
+ * @property {string} Description
+ * @property {string} Format
+ * @property {boolean} LowerIsBetter
+ * @property {string} Mem
+ * @property {boolean} [Hidden]
+ */
+
+/**
+ * A game's achievement set, as a local JSON file or the server's achievementsets response.
+ * @typedef {object} AchievementSetJSON
+ * @property {number} [ID]
+ * @property {number} [GameId]
+ * @property {string} Title
+ * @property {string} [ImageIconUrl]
+ * @property {string} [ImageIconURL]
+ * @property {number} [ConsoleId]
+ * @property {number} [ConsoleID]
+ * @property {AchievementJSON[]} [Achievements]
+ * @property {LeaderboardJSON[]} [Leaderboards]
+ * @property {SubsetJSON[]} [Sets]
+ * @property {string | null} [RichPresencePatch]
+ */
+
+/** @typedef {{ Achievements: AchievementJSON[], Leaderboards: LeaderboardJSON[] }} SubsetJSON */
+
+/** @typedef {{ Address: string, Note: string, User: string }} CodeNoteJSON */
+
+/** @typedef {(typeof Leaderboard.COMPONENT_TAGS)[number]} LeaderboardTag */
 
 class MemRegion {
   start;
@@ -11,7 +58,13 @@ class MemRegion {
   /** @type {((address: number) => number) | null} */
   transform = null;
 
-  /** @param {((address: number) => number) | null} [transform] */
+  /**
+   * @param {number} start
+   * @param {number} end
+   * @param {string} name
+   * @param {boolean} isError
+   * @param {((address: number) => number) | null} [transform]
+   */
   constructor(start, end, name, isError, transform = null) {
     this.start = start;
     this.end = end;
@@ -24,6 +77,7 @@ class MemRegion {
 // region data should be cross-referenced with
 // https://github.com/RetroAchievements/rcheevos/blob/develop/src/rcheevos/consoleinfo.c
 // https://github.com/RetroAchievements/rcheevos/blob/develop/include/rc_consoles.h
+/** @satisfies {Readonly<Record<string, Console>>} */
 const Console = Object.freeze({
   // Nintendo
   GB: {
@@ -199,7 +253,7 @@ const Console = Object.freeze({
   WS: { id: 53, name: "WonderSwan", icon: "ws" },
   ZXS: { id: 59, name: "ZX Spectrum", icon: "zxs" },
 });
-/** @typedef {(typeof Console)[keyof typeof Console]} Console */
+/** @typedef {{ id: number, name: string, icon: string, regions?: MemRegion[] }} Console */
 
 const ConsoleMap = Object.fromEntries(Object.entries(Console).map(([k, v]) => [v.id, v]));
 
@@ -213,8 +267,11 @@ export const AssetState = Object.freeze({
 class Asset {
   id = -1;
   index = -1;
+  /** @type {string | null} */
   author = null;
+  /** @type {string} */
   title;
+  /** @type {string} */
   desc;
   #ref = "";
   constructor() {
@@ -238,14 +295,22 @@ class Asset {
 
 export class Achievement extends Asset {
   points = 5;
+  /** @type {string | null} */
   achtype = "";
+  /** @type {string} */
   badge;
+  /** @type {AssetState} */
   state;
+  /** @type {Logic} */
   logic;
+  // Set by assess_achievement in feedback.js.
+  /** @type {Assessment<LogicStats>} */
+  feedback;
 
   constructor() {
     super();
   }
+  /** @param {AchievementJSON} json */
   static fromJSON(json) {
     const ach = new Achievement();
     ach.id = json.ID;
@@ -270,6 +335,7 @@ export class Achievement extends Asset {
     return ach;
   }
 
+  /** @param {string[]} row */
   static fromLocal(row) {
     const ach = new Achievement();
     ach.id = +row[0];
@@ -296,17 +362,23 @@ export class Achievement extends Asset {
 }
 
 export class Leaderboard extends Asset {
-  static COMPONENT_TAGS = ["STA", "CAN", "SUB", "VAL"];
+  static COMPONENT_TAGS = /** @type {const} */ (["STA", "CAN", "SUB", "VAL"]);
 
+  /** @type {FormatType} */
   format;
   lower_is_better = true;
-  /** @type {AssetState | null} */
-  state = null;
+  /** @type {AssetState} */
+  state;
+  /** @type {Record<string, Logic>} */
   components = {};
+  // Set by assess_leaderboard in feedback.js.
+  /** @type {Assessment<LeaderboardStats>} */
+  feedback;
 
   constructor() {
     super();
   }
+  /** @param {LeaderboardJSON} json */
   static fromJSON(json) {
     const lb = new Leaderboard();
     lb.id = json.ID;
@@ -331,6 +403,7 @@ export class Leaderboard extends Asset {
     return lb;
   }
 
+  /** @param {string[]} row */
   static fromLocal(row) {
     const lb = new Leaderboard();
     lb.id = +row[0].slice(1);
@@ -373,7 +446,9 @@ export class Leaderboard extends Asset {
   }
 }
 
+/** @param {string} line */
 function parseColons(line) {
+  /** @type {string[]} */
   const res = [];
   let start = 0,
     inquotes = false;
@@ -405,6 +480,7 @@ function parseColons(line) {
 }
 
 export class AchievementSet {
+  /** @type {number | undefined} */
   id;
   /** @type {string | null} */
   title = null;
@@ -412,31 +488,37 @@ export class AchievementSet {
   icon = null;
   /** @type {Console | null} */
   console = null;
+  /** @type {Map<number, Achievement>} */
   achievements = new Map();
+  /** @type {Map<number, Leaderboard>} */
   leaderboards = new Map();
   // Set by assess_game in feedback.js.
-  /** @type {Assessment} */
+  /** @type {Assessment<SetStats>} */
   feedback;
 
   constructor() {}
+  /** @param {AchievementSetJSON} json */
   addJSON(json) {
     this.id = json.ID;
     this.title = json.Title;
     this.icon = json.ImageIconUrl || json.ImageIconURL || null;
 
-    const cid = json.ConsoleId || json.ConsoleID;
+    const cid = json.ConsoleId || json.ConsoleID || 0;
     this.console = cid in ConsoleMap ? ConsoleMap[cid] : null;
 
-    const achJson = [],
-      ldbJson = [];
+    /** @type {AchievementJSON[]} */
+    const achJson = [];
+    /** @type {LeaderboardJSON[]} */
+    const ldbJson = [];
+    // The `in` checks below guard each optional key.
     if ("Achievements" in json) {
-      achJson.push(...json.Achievements);
+      achJson.push(.../** @type {AchievementJSON[]} */ (json.Achievements));
     }
     if ("Leaderboards" in json) {
-      ldbJson.push(...json.Leaderboards);
+      ldbJson.push(.../** @type {LeaderboardJSON[]} */ (json.Leaderboards));
     }
     if ("Sets" in json) {
-      for (const set of json.Sets) {
+      for (const set of /** @type {SubsetJSON[]} */ (json.Sets)) {
         achJson.push(...set.Achievements);
         ldbJson.push(...set.Leaderboards);
       }
@@ -463,8 +545,13 @@ export class AchievementSet {
     return this;
   }
 
+  /**
+   * @param {string} txt
+   * @param {CodeNoteSet} notes
+   */
   addLocal(txt, notes) {
-    const lines = txt.match(/[^\r\n]+/g);
+    // An empty file has no lines and throws on lines[1].
+    const lines = /** @type {RegExpMatchArray} */ (txt.match(/[^\r\n]+/g));
     this.title = lines[1];
     for (let i = 2; i < lines.length; i++) {
       const row = parseColons(lines[i]);
@@ -504,8 +591,11 @@ export class AchievementSet {
   }
 }
 
+/** @typedef {{ node: NoteNode, offset: number }} NoteMatch */
+/** @typedef {{ type: "base" | "offset", value: number }} ChainPart */
+
 // Represents a node in the pointer tree structure (e.g., +0x4).
-class NoteNode {
+export class NoteNode {
   offset = "";
   description = "";
   size = 1; // Size in bytes covered by this note (default 1)
@@ -514,10 +604,12 @@ class NoteNode {
   content = "";
   /** @type {NoteNode | null} */
   parent = null;
+  /** @type {NoteNode[]} */
   children = [];
   /** @type {NoteKind} */
   kind = NoteKind.VALUE;
   stride = 0;
+  /** @type {string | null} */
   fieldPrefix = null;
   hasExplicitLayout = false;
   isExplicitPointer = false;
@@ -548,6 +640,10 @@ class NoteNode {
   }
 
   // Finds a field at a byte offset, resolving inline arrays without following pointers.
+  /**
+   * @param {number} offset
+   * @returns {NoteMatch | null}
+   */
   atOffset(offset) {
     if (this.kind === NoteKind.VALUE) {
       return null;
@@ -588,6 +684,7 @@ class NoteNode {
 class PointerTreeParser {
   // Main entry point: Converts a multiline string into a flat list of nodes
   // preserving hierarchy via Parent/Children references.
+  /** @param {string} noteText */
   static parseNoteText(noteText) {
     if (!noteText) {
       return [];
@@ -652,7 +749,7 @@ class PointerTreeParser {
         }
       }
 
-      if (isNode) {
+      if (match && isNode) {
         const indentStr = match[1];
         const offsetLiteral = match[2];
         let desc = match[4];
@@ -703,11 +800,16 @@ class PointerTreeParser {
       }
     }
 
+    /** @type {NoteNode[]} */
     const nodes = [];
     PointerTreeParser.collectAllNodes(root, nodes);
     return nodes;
   }
 
+  /**
+   * @param {NoteNode} node
+   * @param {NoteNode[]} flatList
+   */
   static collectAllNodes(node, flatList) {
     flatList.push(node);
     for (const child of node.children) {
@@ -724,6 +826,7 @@ class PointerTreeParser {
 const GENERAL_GAME_NOTES_HEADER_PATTERN = /^[ \t]*\[general game notes\]/im;
 
 export class CodeNote {
+  /** @type {number} */
   addr;
   size = 1;
   /** @type {MemSize | null} null means unknown */
@@ -731,14 +834,22 @@ export class CodeNote {
   note = "";
   addressNote = ""; // the portion of the note that describes this address
   hasGeneralGameNotes = false;
+  /** @type {string | null | undefined} */
   author = "";
   /** @type {{ literal: string, value: number, meaning: string }[] | null} */
   enum = null;
+  /** @type {(Achievement | Leaderboard | string)[]} */
   assetList = [];
 
   // Holds the parsed tree structure of the note
+  /** @type {NoteNode[]} */
   noteNodes = [];
 
+  /**
+   * @param {number | string} addr
+   * @param {string} note
+   * @param {string | null} [author]
+   */
   constructor(addr, note, author) {
     this.addr = +addr;
     this.note = note;
@@ -752,6 +863,11 @@ export class CodeNote {
     }
   }
 
+  /**
+   * @param {number} addr
+   * @param {string} note
+   * @returns {[string, boolean]}
+   */
   static splitGeneralGameNotes(addr, note) {
     const headerMatch = addr === 0 ? note.match(GENERAL_GAME_NOTES_HEADER_PATTERN) : null;
     if (!headerMatch) {
@@ -774,6 +890,7 @@ export class CodeNote {
     if (!this.noteNodes.length) {
       return null;
     }
+    /** @type {NoteMatch | null} */
     let match = { node: this.noteNodes[0], offset: 0 };
     if (!offsets.length && baseOffset !== null) {
       if (baseOffset < 0 || baseOffset >= this.size) {
@@ -824,6 +941,7 @@ export class CodeNote {
     );
   }
 
+  /** @param {number} addr */
   contains(addr) {
     return addr >= this.addr && addr < this.addr + this.size;
   }
@@ -836,13 +954,17 @@ export class CodeNote {
     return this.isProbablePointer() && !this.noteNodes[0].isExplicitPointer;
   }
 
-  /** @returns {[MemSize | null, number]} */
+  /**
+   * @param {string} note
+   * @returns {[MemSize | null, number]}
+   */
   static getSize(note) {
     const { type, size } = CodeNote.parseSize(note);
     return [type, size];
   }
 
   // Reads scalar size and explicit record stride in the order they appear in the header.
+  /** @param {string} note */
   static parseSize(note) {
     let bytes = 1;
     let stride = 0;
@@ -1022,6 +1144,7 @@ export class CodeNote {
     return { type: memSize, size: bytes, stride };
   }
 
+  /** @param {string} note */
   static parseEnumerations(note) {
     // Regex explanation:
     // Prefix: Allows whitespace, traditional tree chars, and Unicode box drawing (\u2500-\u257F)
@@ -1064,6 +1187,7 @@ export class CodeNote {
 }
 
 // Helper to parse offset string like "+0x10" or "-0x4" -> integer
+/** @param {string} s */
 const parseOff = (s) => {
   let clean = s.replaceAll(/[+\-\s]/g, "");
   if (clean.toLowerCase().startsWith("0x")) {
@@ -1076,15 +1200,17 @@ const parseOff = (s) => {
   return Number.isNaN(v) ? 0 : v;
 };
 
+/** @extends {Array<CodeNote>} */
 export class CodeNoteSet extends Array {
   // Set by assess_game in feedback.js.
-  /** @type {Assessment} */
+  /** @type {Assessment<CodeNoteStats>} */
   feedback;
 
   clear() {
     this.length = 0;
   }
 
+  /** @param {CodeNote} note */
   add(note) {
     for (let i = 0; i < this.length; i++) {
       if (this[i].addr === note.addr) {
@@ -1100,6 +1226,7 @@ export class CodeNoteSet extends Array {
     }
   }
 
+  /** @param {number} addr */
   get(addr) {
     for (let i = this.length - 1; i >= 0; i--) {
       if (this[i].contains(addr)) {
@@ -1109,6 +1236,10 @@ export class CodeNoteSet extends Array {
     return null;
   }
 
+  /**
+   * @param {number} addr
+   * @param {ChainPart[]} [chainInfo]
+   */
   get_text(addr, chainInfo = []) {
     // 1. Determine Chain Context
     let baseAddr;
@@ -1190,6 +1321,11 @@ export class CodeNoteSet extends Array {
 function testCodeNotes() {
   let count = 0,
     fails = 0;
+  /**
+   * @param {string} note
+   * @param {number} size
+   * @param {MemSize | null} type
+   */
   function _testNote(note, size, type) {
     const cn = new CodeNote(0x0, note);
     const res = cn.size === size && cn.type === type ? "PASS" : "FAIL";
@@ -1311,6 +1447,13 @@ function testCodeNotes() {
 }
 
 class LookupEntry {
+  /**
+   * @param {string} keyString
+   * @param {string} value
+   * @param {string | null} comment
+   * @param {number} keyValue
+   * @param {number | null} keyValueEnd
+   */
   constructor(keyString, value, comment, keyValue, keyValueEnd) {
     this.keyString = keyString;
     this.value = value;
@@ -1320,12 +1463,15 @@ class LookupEntry {
   }
 }
 
-class RichPresenceLookup {
+export class RichPresenceLookup {
   #ref = "";
+  /** @param {string} name */
   constructor(name) {
     this.name = name;
     this.format = "VALUE";
+    /** @type {string | null} */
     this.defaultVal = null;
+    /** @type {LookupEntry[]} */
     this.entries = [];
     this.#ref = crypto.randomUUID();
   }
@@ -1337,11 +1483,16 @@ class RichPresenceLookup {
   }
 }
 
-class RichPresenceDisplayPart {
+export class RichPresenceDisplayPart {
+  /**
+   * @param {boolean} isMacro
+   * @param {string} text
+   */
   constructor(isMacro, text, parameter = "") {
     this.isMacro = isMacro;
     this.text = text;
     this.parameter = parameter;
+    /** @type {Logic | null} */
     this.logic = null;
     if (isMacro && parameter) {
       try {
@@ -1353,12 +1504,14 @@ class RichPresenceDisplayPart {
   }
 }
 
-class RichPresenceDisplayString {
+export class RichPresenceDisplayString {
   #ref = "";
   constructor() {
     this.isDefault = false;
     this.conditionStr = "";
+    /** @type {Logic | null} */
     this.condition = null; // AutoCR Logic object
+    /** @type {RichPresenceDisplayPart[]} */
     this.parts = [];
     this.#ref = crypto.randomUUID();
   }
@@ -1368,6 +1521,7 @@ class RichPresenceDisplayString {
 }
 
 class RichPresenceParser {
+  /** @param {string} input */
   static tryParseUInt(input) {
     const clean = input.trim();
     if (clean.toLowerCase().startsWith("0x")) {
@@ -1378,6 +1532,10 @@ class RichPresenceParser {
     return Number.isNaN(val) ? null : val;
   }
 
+  /**
+   * @param {string} keyString
+   * @returns {{ start: number, end: number | null, valid: true } | { valid: false }}
+   */
   static parseKeyString(keyString) {
     const rangeParts = keyString.split("-");
     if (rangeParts.length === 2) {
@@ -1396,10 +1554,18 @@ class RichPresenceParser {
   }
 }
 
-class LookupRange {
+export class LookupRange {
+  /** @type {number | null} */
   start = null;
+  /** @type {number | null} */
   end = null;
+  /** @type {string} */
   value;
+  /**
+   * @param {number | null} start
+   * @param {number | null} end
+   * @param {string} value
+   */
   constructor(start, end, value) {
     this.start = start;
     this.end = end;
@@ -1407,17 +1573,23 @@ class LookupRange {
   }
 }
 
+/** @typedef {{ name: string, calc: Logic }} RichPresenceDisplayLookup */
+/** @typedef {{ condition: Logic | null, string: string, lookups: RichPresenceDisplayLookup[] }} RichPresenceDisplay */
+
 export class RichPresence {
   text = "";
   // Set by assess_rich_presence in feedback.js.
-  /** @type {Assessment} */
+  /** @type {Assessment<RichPresenceStats>} */
   feedback;
 
   // --- NEW ARCHITECTURE (RARP Editor) ---
+  /** @type {RichPresenceLookup[]} */
   scriptLookups = [];
+  /** @type {RichPresenceDisplayString[]} */
   displayStrings = [];
 
   // --- OLD ARCHITECTURE ---
+  /** @type {Record<string, FormatType | null>} */
   macros = {
     Number: FormatType.VALUE,
     Unsigned: FormatType.UNSIGNED,
@@ -1437,12 +1609,16 @@ export class RichPresence {
     ASCIIChar: FormatType.ASCIICHAR,
     UnicodeChar: FormatType.UNICODECHAR,
   };
+  /** @type {Set<string>} */
   custom_macros = new Set();
+  /** @type {Map<string, LookupRange[]>} */
   lookups = new Map();
+  /** @type {RichPresenceDisplay[]} */
   display = [];
 
   constructor() {}
 
+  /** @param {string} txt */
   static fromText(txt) {
     const rp = new RichPresence();
     rp.text = txt;
@@ -1577,6 +1753,7 @@ export class RichPresence {
     rp.scriptLookups
       .filter((l) => l.entries.length > 0 || l.defaultVal !== null)
       .forEach((l) => {
+        /** @type {LookupRange[]} */
         const ranges = [];
         if (l.defaultVal !== null) {
           ranges.push(new LookupRange(null, null, l.defaultVal));
@@ -1604,7 +1781,13 @@ export class RichPresence {
             }
             return { name: p.text, calc: calcLogic };
           })
-          .filter((x) => x.calc !== null),
+          .filter(
+            /**
+             * @param {{ name: string, calc: Logic | null }} x
+             * @returns {x is RichPresenceDisplayLookup}
+             */
+            (x) => x.calc !== null,
+          ),
       };
     });
 

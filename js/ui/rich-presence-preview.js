@@ -1,8 +1,10 @@
 import { useEffect, useState, useRef } from "react";
 import { Logic } from "../logic";
+/** @import { RichPresence, RichPresenceDisplayString } from "../achievements" */
 
 // --- RICH PRESENCE SIMULATOR & UI ---
 
+/** @param {string} t */
 function addLookups(t) {
   return t.replaceAll(
     /(@(\S*)\((.+?)\))/gi,
@@ -81,6 +83,12 @@ export function HighlightedRichPresence({ script, onLogicSelected = null }) {
   );
 }
 
+/**
+ * @param {number} value
+ * @param {string} format
+ * @param {string} parameter
+ * @param {number} scoreVal
+ */
 function formatRPSimulationValue(value, format, parameter, scoreVal) {
   let displayValue = value;
 
@@ -139,8 +147,13 @@ function formatRPSimulationValue(value, format, parameter, scoreVal) {
   }
 }
 
+/**
+ * @param {RichPresenceDisplayString} ds
+ * @param {RichPresence} script
+ */
 export function getFormattedPreview(ds, script) {
   let sb = "";
+  /** @type {Record<string, string>} */
   const builtInMacros = {
     Number: "VALUE",
     Unsigned: "UNSIGNED",
@@ -182,10 +195,11 @@ export function getFormattedPreview(ds, script) {
   return (ds.isDefault ? "[Default] " : "") + sb;
 }
 
+/** @param {{ script: RichPresence, displayString: RichPresenceDisplayString | null }} props */
 export function RARPLivePreview({ script, displayString }) {
   const [tick, setTick] = useState(0);
   const [score, setScore] = useState(() => Math.floor(Math.random() * 10_000));
-  const lookupCache = useRef({});
+  const lookupCache = useRef(/** @type {Record<string, string>} */ ({}));
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -204,6 +218,7 @@ export function RARPLivePreview({ script, displayString }) {
   }
 
   let previewText = "";
+  /** @type {Record<string, string>} */
   const builtInMacros = {
     Number: "VALUE",
     Unsigned: "UNSIGNED",

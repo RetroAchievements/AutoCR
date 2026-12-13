@@ -3,38 +3,49 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Achievement, CodeNote } from "./achievements";
+/** @import { Leaderboard } from "./achievements" */
 import { CodeNoteFeedback } from "./checks/code-notes";
 import { LogicFeedback } from "./checks/logic";
 import { LogicNoteFeedback } from "./checks/logic-notes";
 import { RichPresenceFeedback } from "./checks/rich-presence";
 import { SetFeedback } from "./checks/set";
 import { WritingFeedback } from "./checks/writing";
-import { Feedback, assess_achievement, assess_leaderboard } from "./feedback";
+import { Feedback, assess_achievement, assess_game, assess_leaderboard } from "./feedback";
 import { Game } from "./game";
 import { Logic } from "./logic";
+/** @import { FeedbackRule } from "./checks/issue" */
+/** @import { Assessment } from "./feedback" */
 
 const FIXTURE_ROOT = new URL("../test/fixtures/", import.meta.url);
 const notesFixtureText = readFileSync(new URL("228-Notes.json", FIXTURE_ROOT), "utf8");
 const userFixtureText = readFileSync(new URL("228-User.txt", FIXTURE_ROOT), "utf8");
 
+/** @type {Map<FeedbackRule, string>} */
 const NAME_BY_FEEDBACK_TYPE = new Map(Object.entries(Feedback).map(([name, type]) => [type, name]));
 const DELTA_FEEDBACK_TYPES = new Set(["MISSING_DELTA", "IMPROPER_DELTA"]);
 
+/** @param {Assessment} assessment */
 function collectFeedbackNames(assessment) {
-  return assessment.issues
-    .flat()
-    .map((issue) => NAME_BY_FEEDBACK_TYPE.get(issue.type))
-    .sort();
+  return (
+    assessment.issues
+      .flat()
+      // Feedback lists every issue type.
+      .map((issue) => /** @type {string} */ (NAME_BY_FEEDBACK_TYPE.get(issue.type)))
+      .sort()
+  );
 }
 
+/** @param {Assessment} assessment */
 function collectDeltaFeedbackNames(assessment) {
   return collectFeedbackNames(assessment).filter((name) => DELTA_FEEDBACK_TYPES.has(name));
 }
 
+/** @param {string[]} names */
 function describeExpectation(names) {
   return names.length ? `flags ${names.join(", ")}` : "flags nothing";
 }
 
+/** @type {Game} */
 let game;
 
 // Load the code notes before the user file, because the user file can replace notes.
@@ -43,14 +54,21 @@ function loadFixtureSet() {
   game.addUserFile(userFixtureText);
 }
 
+/** @param {number} id */
 function findFixtureAchievement(id) {
-  return game.set.getAchievements().find((achievement) => achievement.id === id);
+  return /** @type {Achievement} */ (
+    game.set.getAchievements().find((achievement) => achievement.id === id)
+  );
 }
 
+/** @param {number} id */
 function findFixtureLeaderboard(id) {
-  return game.set.getLeaderboards().find((leaderboard) => leaderboard.id === id);
+  return /** @type {Leaderboard} */ (
+    game.set.getLeaderboards().find((leaderboard) => leaderboard.id === id)
+  );
 }
 
+/** @param {{ logic: string, name?: string, summary?: string }} options */
 function makeAchievement({
   logic,
   name = "Find the Hidden Coin",
@@ -63,6 +81,7 @@ function makeAchievement({
   });
 }
 
+/** @param {string} name */
 function titleCaseIssues(name) {
   const report = assess_achievement(
     makeAchievement({ logic: "0xH001234=1_d0xH001234=0", name }),
@@ -204,10 +223,12 @@ describe("Util: assess_achievement", () => {
   });
 
   describe("given logic that compares a value to its Prior", () => {
-    it.each([
-      ["10 != Prior", ["BAD_PRIOR"], "0xH001234=10_10!=p0xH001234"],
-      ["10 = Prior", [], "0xH001234=10_10=p0xH001234"],
-    ])("given Mem = 10 and %s, flags %j", (_label, expected, logic) => {
+    it.each(
+      /** @type {[string, "BAD_PRIOR"[], string][]} */ ([
+        ["10 != Prior", ["BAD_PRIOR"], "0xH001234=10_10!=p0xH001234"],
+        ["10 = Prior", [], "0xH001234=10_10=p0xH001234"],
+      ]),
+    )("given Mem = 10 and %s, flags %j", (_label, expected, logic) => {
       const report = assess_achievement(makeAchievement({ logic }), game);
 
       expect(collectFeedbackNames(report).filter((name) => name === "BAD_PRIOR")).toEqual(expected);
@@ -366,7 +387,7 @@ describe("Util: direct array note coverage", () => {
 
   it("keeps every in-bounds OAM byte in the 228 fixture documented", () => {
     loadFixtureSet();
-    expect(game.notes.get_text(0x204)).toBe(game.notes.get(0x200).note);
+    expect(game.notes.get_text(0x204)).toBe(/** @type {CodeNote} */ (game.notes.get(0x200)).note);
     for (let address = 0x204; address <= 0x2ff; address++) {
       expect(game.notes.get_text(address)).toBeTruthy();
     }
@@ -448,5 +469,33 @@ describe("Util: assess_leaderboard", () => {
 
       expect(collectFeedbackNames(report)).toEqual(["MISSING_DELTA", "ONE_CONDITION"]);
     });
+  });
+});
+
+describe("Util: assess_game rich presence", () => {
+  it("given two lookups whose names differ only in case, flags RP_MACRO_CASE_COLLISION once with both names", () => {
+    game.addRichPresence(
+      "Lookup:foo\n0=a\n\nLookup:Foo\n0=b\n\nDisplay:\n@Foo(0xH001234) @foo(0xH001234)",
+    );
+
+    assess_game(game);
+
+    const issues = (game.rp?.feedback?.issues ?? [])
+      .flat()
+      .filter((issue) => issue.type === Feedback.RP_MACRO_CASE_COLLISION);
+    expect(issues).toHaveLength(1);
+    const html = renderToStaticMarkup(issues[0].detail);
+    expect(html).toContain("Macro <code>Foo</code> conflicts with");
+    expect(html).toContain("<code>foo</code>");
+  });
+
+  it("given rich presence display addresses with no code notes, lists them as missing notes", () => {
+    game.notes.add(new CodeNote(0x0001, "[8-bit] Unrelated"));
+    game.addRichPresence("Display:\n?0xH000010=1?At @Lv(0xH000020)\nPlain");
+
+    assess_game(game);
+
+    const missing = game.set.feedback?.stats.missing_notes;
+    expect([...(missing?.keys() ?? [])].sort((a, b) => a - b)).toEqual([0x10, 0x20]);
   });
 });

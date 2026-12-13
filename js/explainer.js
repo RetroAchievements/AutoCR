@@ -1,6 +1,7 @@
 import { ReqType, ConditionFormatter } from "./logic";
 import { NoteKind } from "./note-kind";
-/** @import { MemSize, Requirement } from "./logic" */
+/** @import { MemSize, Requirement, ReqOperand, NotesLookup, NoteRange } from "./logic" */
+/** @import { ChainPart } from "./achievements" */
 
 // --------------------------------------------------
 // Infrastructure & Basic Processors
@@ -15,15 +16,25 @@ const ExplanationCategory = Object.freeze({
   MeasuredIf: 5,
 });
 /** @typedef {(typeof ExplanationCategory)[keyof typeof ExplanationCategory]} ExplanationCategory */
+/** @typedef {{ conditions: Requirement[], terminal: Requirement | null, startIndex: number, endIndex: number }} AccumulatorChain */
+/** @typedef {{ group: Requirement[], index: number }} AltGroup */
+
+/** @type {(string | null)[]} */
+const ARITHMETIC_OPS = ["+", "-", "*", "/", "%"];
 
 class ProcessorResult {
   text = "";
   conditionsConsumed = 1;
   /** @type {ExplanationCategory} */
   category = ExplanationCategory.Context;
-  detailedDrillDowns = {}; // Map<string, string>
+  /** @type {Record<string, string>} */
+  detailedDrillDowns = {};
 
-  /** @param {ExplanationCategory} [category] */
+  /**
+   * @param {string} [text]
+   * @param {ExplanationCategory} [category]
+   * @param {number} [consumed]
+   */
   constructor(text = "", category = ExplanationCategory.Context, consumed = 1) {
     this.text = text;
     this.category = category;
@@ -32,13 +43,21 @@ class ProcessorResult {
 }
 
 class ExplanationContext {
-  group; // Array of Requirements
-  notesLookup; // Map<number, CodeNote>
-  rangeCache; // Array<{start, end, node}>
+  group;
+  notesLookup;
+  rangeCache;
   showDecimal;
-  processedIndices = new Set(); // HashSet<int>
+  /** @type {Set<number>} */
+  processedIndices = new Set();
+  /** @type {string | null} */
   lastRemembered = null; // Tracks the content of the last Remember instruction
 
+  /**
+   * @param {Requirement[]} group
+   * @param {NotesLookup} notesLookup
+   * @param {NoteRange[] | null} rangeCache
+   * @param {boolean} showDecimal
+   */
   constructor(group, notesLookup, rangeCache, showDecimal) {
     this.group = group;
     this.notesLookup = notesLookup;
@@ -47,9 +66,14 @@ class ExplanationContext {
   }
 
   // Shared Helper: Get operand name using Operand
+  /**
+   * @param {ReqOperand} op
+   * @param {number} index
+   */
   getName(op, index, suppressPointers = false) {
     // 1. Try to resolve Bit Label (e.g. [Started Career]) if size is BitX
-    const bitLabel = this.tryGetBitLabel(op.value, op.size, index);
+    // A recall operand has no size. tryGetBitLabel returns before reading its null value.
+    const bitLabel = this.tryGetBitLabel(/** @type {number} */ (op.value), op.size, index);
     if (bitLabel) {
       return `[${bitLabel}]`;
     }
@@ -61,6 +85,10 @@ class ExplanationContext {
   }
 
   // Shared Helper: Get operand name using Address String
+  /**
+   * @param {number | null | undefined} addrVal
+   * @param {number} index
+   */
   getNameFromAddr(addrVal, index, suppressPointers = false) {
     if (addrVal === null || addrVal === undefined) {
       return "";
@@ -87,7 +115,7 @@ class ExplanationContext {
         prevReq &&
         prevReq.flag &&
         prevReq.flag.name === "AddAddress" &&
-        prevReq.lhs.type.addr &&
+        prevReq.lhs.isMemory() &&
         ConditionFormatter.getEffectiveNote(this.notesLookup, prevReq.lhs.value)
       ) {
         const hexAddr = "0x" + addrVal.toString(16).toUpperCase();
@@ -102,7 +130,12 @@ class ExplanationContext {
   }
 
   // Shared Helper: Format values (0x10 vs 16)
-  /** @param {MemSize | null} [contextSize] */
+  /**
+   * @param {Pick<ReqOperand, "type" | "value">} op
+   * @param {number} index
+   * @param {number | null} [contextAddress]
+   * @param {MemSize | null} [contextSize]
+   */
   formatValue(op, index, contextAddress = null, contextSize = null, suppressBooleans = false) {
     if (contextAddress !== null && contextAddress !== undefined) {
       // 1. Check for Bit Label Value
@@ -112,12 +145,7 @@ class ExplanationContext {
         contextSize.name &&
         contextSize.name.startsWith("Bit")
       ) {
-        let bitVal = -1;
-        if (typeof op.value === "string") {
-          bitVal = Number.parseInt(op.value.replace("0x", ""), 16);
-        } else {
-          bitVal = op.value;
-        }
+        const bitVal = op.value;
 
         if (bitVal === 0) {
           return "false";
@@ -137,7 +165,8 @@ class ExplanationContext {
         const chainInfo = this.buildChainInfo(index);
 
         const enumLabel = ConditionFormatter.resolveEnum(
-          op.value,
+          // Only recall operands have a null value.
+          /** @type {number} */ (op.value),
           contextAddress,
           contextSize,
           this.notesLookup,
@@ -152,7 +181,7 @@ class ExplanationContext {
 
     // 3. Fallback formatting
     if (op.type === ReqType.FLOAT) {
-      return op.value.toString();
+      return /** @type {number} */ (op.value).toString();
     }
 
     if (op.type === ReqType.RECALL) {
@@ -166,10 +195,17 @@ class ExplanationContext {
       return "0x" + op.value.toString(16).toUpperCase();
     }
 
-    return op.value.toString();
+    // Every non-recall operand has a value. Execution never reaches this return.
+    return String(op.value);
   }
 
   // Shared Helper: Get operand text with prefix (delta/prior)
+  /**
+   * @param {ReqOperand | null | undefined} op
+   * @param {number} index
+   * @param {number | null} [contextAddress]
+   * @param {MemSize | null} [contextSize]
+   */
   getOperandText(
     op,
     index,
@@ -205,6 +241,7 @@ class ExplanationContext {
     return `${prefix}${name}`;
   }
 
+  /** @param {string | null} op */
   getOperatorText(op) {
     switch (op) {
       case "=":
@@ -225,12 +262,18 @@ class ExplanationContext {
   }
 
   // Helper to reconstruct pointer chain info for ConditionFormatter
+  /**
+   * @param {number} index
+   * @returns {ChainPart[]}
+   */
   buildChainInfo(index) {
     if (!this.group || index <= 0) {
       return [];
     }
 
+    /** @type {ChainPart[]} */
     const chainContext = [];
+    /** @type {Requirement[]} */
     const stack = [];
     let scan = index - 1;
     while (scan >= 0) {
@@ -253,7 +296,7 @@ class ExplanationContext {
       while (stack.length > 1) {
         const firstReq = stack[0];
         if (
-          !firstReq.lhs.type.addr ||
+          !firstReq.lhs.isMemory() ||
           !ConditionFormatter.getEffectiveNote(this.notesLookup, firstReq.lhs.value)
         ) {
           stack.shift();
@@ -265,7 +308,7 @@ class ExplanationContext {
       if (stack.length === 1) {
         const firstReq = stack[0];
         if (
-          !firstReq.lhs.type.addr ||
+          !firstReq.lhs.isMemory() ||
           !ConditionFormatter.getEffectiveNote(this.notesLookup, firstReq.lhs.value)
         ) {
           stack.shift();
@@ -275,24 +318,31 @@ class ExplanationContext {
 
     for (let i = 0; i < stack.length; i++) {
       const req = stack[i];
-      if (chainContext.length === 0 && req.lhs.type.addr) {
-        chainContext.push({ type: "base", value: req.lhs.value });
-      } else if (req.lhs.type.addr) {
-        chainContext.push({ type: "offset", value: req.lhs.value });
+      if (req.lhs.isMemory()) {
+        chainContext.push({
+          type: chainContext.length === 0 ? "base" : "offset",
+          value: req.lhs.value,
+        });
       }
-      if (req.rhs && req.rhs.type.addr) {
+      if (req.rhs?.isMemory()) {
         chainContext.push({ type: "offset", value: req.rhs.value });
       }
     }
     return chainContext;
   }
 
+  /**
+   * @param {number} addrVal
+   * @param {MemSize | null | undefined} size
+   * @param {number} index
+   */
   tryGetBitLabel(addrVal, size, index) {
     if (!size || !size.name || !size.name.startsWith("Bit")) {
       return "";
     }
 
-    const bitChar = size.name.at(-1);
+    // The name starts with "Bit" and always has a last character.
+    const bitChar = /** @type {string} */ (size.name.at(-1));
     const bitIndex = Number.parseInt(bitChar, 10);
     if (Number.isNaN(bitIndex)) {
       return "";
@@ -318,9 +368,19 @@ class LogicProcessor {
   get priority() {
     return 100;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   * @returns {boolean}
+   */
   canProcess(conditions, index) {
     return false;
   }
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     return new ProcessorResult();
   }
@@ -331,9 +391,18 @@ class PointerCleanupProcessor extends LogicProcessor {
   get priority() {
     return 5;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
-    return conditions[index].flag && conditions[index].flag.name === "AddAddress";
+    return conditions[index].flag?.name === "AddAddress";
   }
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     return new ProcessorResult("", ExplanationCategory.Context, 1);
   }
@@ -344,10 +413,19 @@ class StandardConditionProcessor extends LogicProcessor {
   get priority() {
     return 100;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     return true;
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     const cond = conditions[index];
 
@@ -412,7 +490,7 @@ class StandardConditionProcessor extends LogicProcessor {
     let left = ctx.getOperandText(cond.lhs, index);
 
     // Suppress boolean formatting for arithmetic operations
-    const isArithmetic = ["+", "-", "*", "/", "%"].includes(cond.op);
+    const isArithmetic = ARITHMETIC_OPS.includes(cond.op);
 
     const right = cond.rhs
       ? ctx.getOperandText(
@@ -460,11 +538,17 @@ class StandardConditionProcessor extends LogicProcessor {
     return new ProcessorResult(text, cat, 1);
   }
 
+  /**
+   * @param {Requirement} cond
+   * @param {ExplanationContext} ctx
+   * @param {number} index
+   */
   tryExplainBitwise(cond, ctx, index) {
     if (!cond.rhs || cond.rhs.type !== ReqType.VALUE) {
       return "";
     }
-    const maskVal = cond.rhs.value;
+    // Value operands always have a value.
+    const maskVal = /** @type {number} */ (cond.rhs.value);
     if (maskVal <= 0) {
       return "";
     }
@@ -487,10 +571,19 @@ class ResetProcessor extends LogicProcessor {
   get priority() {
     return 30;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
-    return conditions[index].flag && conditions[index].flag.name === "ResetIf";
+    return conditions[index].flag?.name === "ResetIf";
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     const res = new StandardConditionProcessor().process(ctx, conditions, index);
     res.text = `If ${res.text}, reset the achievement.`;
@@ -504,10 +597,19 @@ class PauseProcessor extends LogicProcessor {
   get priority() {
     return 40;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
-    return conditions[index].flag && conditions[index].flag.name === "PauseIf";
+    return conditions[index].flag?.name === "PauseIf";
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     const res = new StandardConditionProcessor().process(ctx, conditions, index);
     const cond = conditions[index];
@@ -526,12 +628,21 @@ class MeasuredTriggerProcessor extends LogicProcessor {
   get priority() {
     return 50;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     const f = conditions[index].flag ? conditions[index].flag.name : "";
     // Exclude MeasuredIf
     return (f.startsWith("Measured") && f !== "MeasuredIf") || f === "Trigger";
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     const cond = conditions[index];
     const f = cond.flag ? cond.flag.name : "";
@@ -539,7 +650,11 @@ class MeasuredTriggerProcessor extends LogicProcessor {
     // 1. Handle Trigger
     if (f === "Trigger") {
       // Dummy triggers
-      if (cond.lhs.type === ReqType.VALUE && cond.rhs.type === ReqType.VALUE) {
+      // A Trigger without an operator has a null rhs. Constant triggers like T:1 throw here for LogicExplanation to catch.
+      if (
+        cond.lhs.type === ReqType.VALUE &&
+        /** @type {ReqOperand} */ (cond.rhs).type === ReqType.VALUE
+      ) {
         return new ProcessorResult("", ExplanationCategory.Complex, 1);
       }
 
@@ -597,16 +712,25 @@ class RememberProcessor extends LogicProcessor {
   get priority() {
     return 60;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
-    return conditions[index].flag && conditions[index].flag.name === "Remember";
+    return conditions[index].flag?.name === "Remember";
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     // 1. Look Ahead: Is this Remember feeding into an Accumulator (AddHits/Source) that uses {recall}?
     // If so, we hide this line because the AccumulatorProcessor will explain it contextually
     // (e.g., "Start measuring the stored value...").
     if (index + 1 < conditions.length) {
-      const nextFlag = conditions[index + 1].flag ? conditions[index + 1].flag.name : "";
+      const nextFlag = conditions[index + 1].flag?.name ?? "";
       if (nextFlag.includes("Add") || nextFlag.includes("Sub")) {
         let scan = index + 1;
         let usesRecall = false;
@@ -711,14 +835,24 @@ class AndNextProcessor extends LogicProcessor {
   get priority() {
     return 0;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     const f = conditions[index].flag ? conditions[index].flag.name : "";
     return f === "AndNext" || f === "OrNext" || f === "ResetNextIf";
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     const chainItems = [];
     const resetConditions = [];
+    /** @type {Record<string, string>} */
     const combinedDrillDowns = {}; // Collect drilldowns from steps and target
 
     let ptr = index;
@@ -785,11 +919,7 @@ class AndNextProcessor extends LogicProcessor {
     }
 
     // 2. Skip AddAddress
-    while (
-      ptr < conditions.length &&
-      conditions[ptr].flag &&
-      conditions[ptr].flag.name === "AddAddress"
-    ) {
+    while (ptr < conditions.length && conditions[ptr].flag?.name === "AddAddress") {
       ptr++;
     }
 
@@ -917,6 +1047,7 @@ class AndNextProcessor extends LogicProcessor {
 }
 
 // Grammar normalization
+/** @param {string} txt */
 const cleanOp = (txt) => {
   if (txt === "is") {
     return "";
@@ -933,6 +1064,10 @@ class TransitionProcessor extends LogicProcessor {
     return 1;
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     // AddAddress lines are structural (pointer arithmetic) and should never be interpreted
     // as value transitions, even if they technically look like "Mem & Value".
@@ -958,6 +1093,11 @@ class TransitionProcessor extends LogicProcessor {
     return false;
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     // Case 1: Tail (Silence)
     // We only reach here if canProcess returned true, which means it's a non-interrupted tail.
@@ -980,14 +1120,15 @@ class TransitionProcessor extends LogicProcessor {
     const prevCond = aIsDelta ? condA : condPair;
     const currCond = !aIsDelta ? condA : condPair;
 
+    // findPairIndex only pairs value comparisons. Both conditions have a right operand and an operator.
     const prevVal = ctx.formatValue(
-      prevCond.rhs,
+      /** @type {ReqOperand} */ (prevCond.rhs),
       conditions.indexOf(prevCond),
       condA.lhs.value,
       condA.lhs.size,
     );
     const currVal = ctx.formatValue(
-      currCond.rhs,
+      /** @type {ReqOperand} */ (currCond.rhs),
       conditions.indexOf(currCond),
       condA.lhs.value,
       condA.lhs.size,
@@ -1029,8 +1170,8 @@ class TransitionProcessor extends LogicProcessor {
       text = `${name} decreases to less than ${currVal}${suffix}`;
     } else {
       // Grammar normalization
-      const prevOp = cleanOp(ctx.getOperatorText(prevCond.op));
-      const currOp = cleanOp(ctx.getOperatorText(currCond.op));
+      const prevOp = cleanOp(/** @type {string} */ (ctx.getOperatorText(prevCond.op)));
+      const currOp = cleanOp(/** @type {string} */ (ctx.getOperatorText(currCond.op)));
 
       const prevOpStr = prevOp ? ` ${prevOp}` : "";
       const currOpStr = currOp ? ` ${currOp}` : "";
@@ -1063,6 +1204,10 @@ class TransitionProcessor extends LogicProcessor {
     return new ProcessorResult(text, category, isInterrupted ? 1 : pairIndex - index + 1);
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   findPairIndex(conditions, index) {
     const condA = conditions[index];
     if (condA.hits > 0 || !condA.rhs || condA.rhs.type !== ReqType.VALUE) {
@@ -1114,6 +1259,10 @@ class TransitionProcessor extends LogicProcessor {
     return -1;
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   findHeadIndex(conditions, index) {
     const condB = conditions[index];
     if (condB.hits > 0 || !condB.rhs || condB.rhs.type !== ReqType.VALUE) {
@@ -1155,9 +1304,14 @@ class TransitionProcessor extends LogicProcessor {
     return -1;
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} start
+   * @param {number} end
+   */
   isInterrupted(conditions, start, end) {
     for (let k = start + 1; k < end; k++) {
-      if (!conditions[k].flag || conditions[k].flag.name !== "AddAddress") {
+      if (conditions[k].flag?.name !== "AddAddress") {
         return true;
       }
     }
@@ -1170,6 +1324,10 @@ class SequenceProcessor extends LogicProcessor {
   get priority() {
     return 14;
   }
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     if (index + 3 >= conditions.length) {
       return false;
@@ -1192,19 +1350,26 @@ class SequenceProcessor extends LogicProcessor {
       return false;
     }
 
-    const end1 = this.parseValue(c1.rhs.value);
-    const start2 = this.parseValue(c2.rhs.value);
+    // Only recall operands have a null value.
+    const end1 = this.parseValue(/** @type {number} */ (c1.rhs.value));
+    const start2 = this.parseValue(/** @type {number} */ (c2.rhs.value));
 
     return end1 === start2;
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     let currentIdx = index;
     let conditionsConsumed = 0;
 
     const variableName = ctx.getName(conditions[index].lhs, index);
+    // Sequence steps are AndNext comparisons and always have a right operand.
     const startValStr = ctx.formatValue(
-      conditions[index].rhs,
+      /** @type {ReqOperand} */ (conditions[index].rhs),
       index,
       conditions[index].lhs.value,
       conditions[index].lhs.size,
@@ -1224,8 +1389,12 @@ class SequenceProcessor extends LogicProcessor {
         break;
       }
 
-      const valA = this.parseValue(condA.rhs.value);
-      const valB = this.parseValue(condB.rhs.value);
+      const valA = this.parseValue(
+        /** @type {number} */ (/** @type {ReqOperand} */ (condA.rhs).value),
+      );
+      const valB = this.parseValue(
+        /** @type {number} */ (/** @type {ReqOperand} */ (condB.rhs).value),
+      );
 
       if (conditionsConsumed > 0) {
         if (valA !== lastEndValue) {
@@ -1242,7 +1411,7 @@ class SequenceProcessor extends LogicProcessor {
 
     const lastCond = conditions[lastEndIndex];
     const endValStr = ctx.formatValue(
-      lastCond.rhs,
+      /** @type {ReqOperand} */ (lastCond.rhs),
       lastEndIndex,
       lastCond.lhs.value,
       lastCond.lhs.size,
@@ -1255,6 +1424,10 @@ class SequenceProcessor extends LogicProcessor {
     );
   }
 
+  /**
+   * @param {Requirement} a
+   * @param {Requirement} b
+   */
   isTransitionPair(a, b) {
     const flagA = a.flag ? a.flag.name : "";
     if (flagA !== "AndNext") {
@@ -1274,6 +1447,7 @@ class SequenceProcessor extends LogicProcessor {
     return true;
   }
 
+  /** @param {number | string} val */
   parseValue(val) {
     if (typeof val === "number") {
       return val;
@@ -1289,6 +1463,10 @@ class AsciiStringProcessor extends LogicProcessor {
     return 2;
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     const cond = conditions[index];
     if (
@@ -1308,16 +1486,31 @@ class AsciiStringProcessor extends LogicProcessor {
     return true;
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     const startCond = conditions[index];
     const varName = ctx.getName(startCond.lhs, index);
 
-    const rawDescription = this.getRawNoteDescription(ctx, startCond.lhs.value, index);
+    // canProcess only accepts memory reads, which always have an address value.
+    const rawDescription = this.getRawNoteDescription(
+      ctx,
+      /** @type {number} */ (startCond.lhs.value),
+      index,
+    );
     const isExplicit = /ASCII|Region|Serial|Text|String/i.test(rawDescription);
 
     return this.processExplicitString(ctx, conditions, index, varName, isExplicit);
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {number} addressVal
+   * @param {number} index
+   */
   getRawNoteDescription(ctx, addressVal, index) {
     const match = ConditionFormatter.resolveNote(
       ctx.notesLookup,
@@ -1337,13 +1530,22 @@ class AsciiStringProcessor extends LogicProcessor {
       : match.node.description || match.node.content || "";
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   * @param {string} baseName
+   * @param {boolean} forceStringMode
+   */
   processExplicitString(ctx, conditions, index, baseName, forceStringMode) {
     const startCond = conditions[index];
+    /** @type {number[]} */
     const collectedBytes = [];
     let collectedHex = "";
     let count = 0;
 
     // Helper to get effective address of a condition by resolving its pointer chain
+    /** @param {number} idx */
     const resolveEffectiveAddress = (idx) => {
       const chainInfo = ctx.buildChainInfo(idx);
       // oxlint-disable-next-line no-unused-vars
@@ -1362,13 +1564,15 @@ class AsciiStringProcessor extends LogicProcessor {
             offsetSum += off.value;
           });
       }
-      return conditions[idx].lhs.value;
+      // This processor only collects memory reads, which always have an address value.
+      return /** @type {number} */ (conditions[idx].lhs.value);
     };
 
     let currentAddr = resolveEffectiveAddress(index);
     let currentSize = this.getByteSize(startCond.lhs.size);
 
     // Capture initial pointer chain structure to ensure subsequent lines match the same pointer
+    /** @param {number} idx */
     const getPointerFingerprint = (idx) => {
       const chain = ctx.buildChainInfo(idx);
       if (chain.length === 0) {
@@ -1380,6 +1584,10 @@ class AsciiStringProcessor extends LogicProcessor {
 
     const startFingerprint = getPointerFingerprint(index);
 
+    /**
+     * @param {number} val
+     * @param {MemSize | null} sizeObj
+     */
     const processValue = (val, sizeObj) => {
       const size = this.getByteSize(sizeObj);
       const isBigEndian = sizeObj && sizeObj.name && sizeObj.name.includes("BE");
@@ -1400,7 +1608,11 @@ class AsciiStringProcessor extends LogicProcessor {
       }
     };
 
-    processValue(startCond.rhs.value, startCond.lhs.size);
+    // canProcess only accepts value comparisons. The right operand always has a value.
+    processValue(
+      /** @type {number} */ (/** @type {ReqOperand} */ (startCond.rhs).value),
+      startCond.lhs.size,
+    );
     count++;
 
     // Track total lines consumed (including skipped AddAddress lines)
@@ -1410,11 +1622,7 @@ class AsciiStringProcessor extends LogicProcessor {
     while (scan < conditions.length) {
       // SKIP: AddAddress lines (we assume they are setting up the next check)
       let skippedLines = 0;
-      while (
-        scan < conditions.length &&
-        conditions[scan].flag &&
-        conditions[scan].flag.name === "AddAddress"
-      ) {
+      while (scan < conditions.length && conditions[scan].flag?.name === "AddAddress") {
         scan++;
         skippedLines++;
       }
@@ -1445,13 +1653,13 @@ class AsciiStringProcessor extends LogicProcessor {
         break;
       }
 
-      const nextAddr = next.lhs.value; // This is the offset if inside a pointer chain
+      const nextAddr = /** @type {number} */ (next.lhs.value); // This is the offset if inside a pointer chain
       if (nextAddr !== currentAddr + currentSize) {
         break;
       }
 
       const nextSize = this.getByteSize(next.lhs.size);
-      processValue(next.rhs.value, next.lhs.size);
+      processValue(/** @type {number} */ (next.rhs.value), next.lhs.size);
 
       currentAddr = nextAddr;
       currentSize = nextSize;
@@ -1497,11 +1705,12 @@ class AsciiStringProcessor extends LogicProcessor {
     return new StandardConditionProcessor().process(ctx, conditions, index);
   }
 
+  /** @param {MemSize | null} sizeObj */
   getByteSize(sizeObj) {
     if (!sizeObj) {
       return 4;
     }
-    const name = sizeObj.name || sizeObj;
+    const name = sizeObj.name;
     if (name.includes("8-bit")) {
       return 1;
     }
@@ -1524,6 +1733,10 @@ class MathChainProcessor extends LogicProcessor {
     return 10;
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     const cond = conditions[index];
     const f = cond.flag ? cond.flag.name : "";
@@ -1532,10 +1745,14 @@ class MathChainProcessor extends LogicProcessor {
       return false;
     }
 
-    const op = cond.op;
-    return op === "+" || op === "-" || op === "*" || op === "/" || op === "%";
+    return ARITHMETIC_OPS.includes(cond.op);
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     let ptr = index;
     let currentExpression = "";
@@ -1570,7 +1787,15 @@ class MathChainProcessor extends LogicProcessor {
       if (cond.lhs.type === ReqType.RECALL) {
         left = currentExpression;
       } else {
-        left = ctx.getOperandText(cond.lhs, ptr, false, "", "", true);
+        // An empty context address still reaches ConditionFormatter.resolveEnum here.
+        left = ctx.getOperandText(
+          cond.lhs,
+          ptr,
+          false,
+          /** @type {number} */ (/** @type {unknown} */ ("")),
+          /** @type {MemSize} */ (/** @type {unknown} */ ("")),
+          true,
+        );
       }
 
       // Check RHS Safety
@@ -1634,7 +1859,7 @@ class MathChainProcessor extends LogicProcessor {
     // 2. Look Ahead: Is this Math Chain feeding into an Accumulator that uses {recall}?
     // If so, consume this line silently. The AccumulatorProcessor will explain the context ("increasing"/"decreasing").
     if (ptr < conditions.length) {
-      const nextFlag = conditions[ptr].flag ? conditions[ptr].flag.name : "";
+      const nextFlag = conditions[ptr].flag?.name ?? "";
       if (nextFlag.includes("Add") || nextFlag.includes("Sub")) {
         let scan = ptr;
         let usesRecall = false;
@@ -1734,24 +1959,14 @@ class MathChainProcessor extends LogicProcessor {
     return new ProcessorResult(sb.trim(), ExplanationCategory.Complex, consumed);
   }
 
+  /** @param {ReqOperand} op */
   isZero(op) {
-    if (op.type === ReqType.FLOAT) {
-      return Number.parseFloat(op.value) === 0;
-    }
-    if (op.type === ReqType.VALUE) {
-      return op.value === 0;
-    }
-    return false;
+    return (op.type === ReqType.FLOAT || op.type === ReqType.VALUE) && op.value === 0;
   }
 
+  /** @param {ReqOperand} op */
   isOne(op) {
-    if (op.type === ReqType.FLOAT) {
-      return Number.parseFloat(op.value) === 1.0;
-    }
-    if (op.type === ReqType.VALUE) {
-      return op.value === 1;
-    }
-    return false;
+    return (op.type === ReqType.FLOAT || op.type === ReqType.VALUE) && op.value === 1;
   }
 }
 
@@ -1761,6 +1976,10 @@ class AccumulatorProcessor extends LogicProcessor {
     return -1;
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   canProcess(conditions, index) {
     const cond = conditions[index];
     const f = cond.flag ? cond.flag.name : "";
@@ -1776,7 +1995,7 @@ class AccumulatorProcessor extends LogicProcessor {
     if (isPotentialLead) {
       let scan = index + 1;
       while (scan < conditions.length) {
-        const sf = conditions[scan].flag ? conditions[scan].flag.name : "";
+        const sf = conditions[scan].flag?.name ?? "";
         if (sf === "AddAddress" || sf === "AndNext" || sf === "OrNext" || sf === "ResetNextIf") {
           scan++;
           continue;
@@ -1790,6 +2009,11 @@ class AccumulatorProcessor extends LogicProcessor {
     return false;
   }
 
+  /**
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   * @param {number} index
+   */
   process(ctx, conditions, index) {
     // Skip if consumed via Lookahead
     if (ctx.processedIndices.has(index)) {
@@ -1798,6 +2022,7 @@ class AccumulatorProcessor extends LogicProcessor {
     }
 
     const result = new ProcessorResult("", ExplanationCategory.Complex);
+    /** @type {AccumulatorChain[]} */
     const chains = [];
     let currentPtr = index;
 
@@ -1872,6 +2097,7 @@ class AccumulatorProcessor extends LogicProcessor {
         }
       }
 
+      /** @type {AccumulatorChain} */
       const chainDef = {
         conditions: chain,
         terminal: termCond,
@@ -1925,7 +2151,7 @@ class AccumulatorProcessor extends LogicProcessor {
     // --- RECALL CONTEXT ---
     let recallContext = "";
     let hasRecallContext = false;
-    if (index > 0 && conditions[index - 1].flag && conditions[index - 1].flag.name === "Remember") {
+    if (index > 0 && conditions[index - 1].flag?.name === "Remember") {
       const remCond = conditions[index - 1];
       const chainUsesRecall = chains.some((ch) =>
         ch.conditions.some(
@@ -1937,10 +2163,12 @@ class AccumulatorProcessor extends LogicProcessor {
         let targetOp = null;
         let direction = "";
         if (remCond.op === "-") {
-          if (remCond.lhs.type === ReqType.DELTA && remCond.rhs.type === ReqType.MEM) {
-            targetOp = remCond.rhs;
+          // op is only set together with rhs.
+          const remRhs = /** @type {ReqOperand} */ (remCond.rhs);
+          if (remCond.lhs.type === ReqType.DELTA && remRhs.type === ReqType.MEM) {
+            targetOp = remRhs;
             direction = "decreasing";
-          } else if (remCond.lhs.type === ReqType.MEM && remCond.rhs.type === ReqType.DELTA) {
+          } else if (remCond.lhs.type === ReqType.MEM && remRhs.type === ReqType.DELTA) {
             targetOp = remCond.lhs;
             direction = "increasing";
           }
@@ -2247,7 +2475,8 @@ class AccumulatorProcessor extends LogicProcessor {
                 term.hits > 0
                   ? term.hits.toString()
                   : ctx.formatValue(termRhsSafe, conditions.indexOf(term));
-              opText = ctx.getOperatorText(term.op);
+              // op is only set together with rhs.
+              opText = /** @type {string} */ (ctx.getOperatorText(term.op));
             }
 
             let prefix = "";
@@ -2326,9 +2555,15 @@ class AccumulatorProcessor extends LogicProcessor {
     return result;
   }
 
+  /**
+   * @param {Requirement[]} conditions
+   * @param {number} start
+   */
   extractChain(conditions, start) {
+    /** @type {Requirement[]} */
     const chain = [];
     let ptr = start;
+    /** @type {Requirement[]} */
     let buffer = [];
     let hasAccumulator = false;
     let accumType = ""; // Track context
@@ -2366,8 +2601,11 @@ class AccumulatorProcessor extends LogicProcessor {
     return { chain, endPtr: ptr };
   }
 
+  /** @param {AccumulatorChain} chain */
   prepareDisplayBlocks(chain) {
+    /** @type {Requirement[][]} */
     const blocks = [];
+    /** @type {Requirement[]} */
     let currentBlock = [];
 
     for (const c of chain.conditions) {
@@ -2398,15 +2636,22 @@ class AccumulatorProcessor extends LogicProcessor {
     return blocks;
   }
 
+  /**
+   * @param {Requirement[][]} blocks
+   * @param {ExplanationContext} ctx
+   */
   deduplicateBlocks(blocks, ctx) {
+    /** @type {Requirement[][]} */
     const unique = [];
+    /** @type {Set<string>} */
     const seen = new Set();
 
     for (const block of blocks) {
       if (block.length === 0) {
         continue;
       }
-      const leaf = block.at(-1);
+      // The guard above skips empty blocks.
+      const leaf = /** @type {Requirement} */ (block.at(-1));
 
       if (leaf.lhs.type === ReqType.RECALL) {
         unique.push(block);
@@ -2427,6 +2672,11 @@ class AccumulatorProcessor extends LogicProcessor {
     return unique;
   }
 
+  /**
+   * @param {Requirement[][]} blocks
+   * @param {ExplanationContext} ctx
+   * @param {Requirement | null} terminal
+   */
   generateChainDetails(blocks, ctx, terminal) {
     let output = "";
     for (const block of blocks) {
@@ -2438,12 +2688,20 @@ class AccumulatorProcessor extends LogicProcessor {
         const isTerm = terminal && c === terminal;
 
         // Explain Single
-        let left = ctx.getOperandText(c.lhs, ctx.group.indexOf(c), false, "", "", true);
+        // An empty context address still reaches ConditionFormatter.resolveEnum here.
+        let left = ctx.getOperandText(
+          c.lhs,
+          ctx.group.indexOf(c),
+          false,
+          /** @type {number} */ (/** @type {unknown} */ ("")),
+          /** @type {MemSize} */ (/** @type {unknown} */ ("")),
+          true,
+        );
         left = left.replace("previous frame ", "").replace("prior frame ", "");
 
         // Standard Handling:
         let fullText = left;
-        const isArithmetic = ["+", "-", "*", "/", "%"].includes(c.op);
+        const isArithmetic = ARITHMETIC_OPS.includes(c.op);
 
         if (c.op && c.rhs) {
           if (c.op === "&") {
@@ -2484,6 +2742,12 @@ class AccumulatorProcessor extends LogicProcessor {
     return output.trim();
   }
 
+  /**
+   * @param {AccumulatorChain} c1
+   * @param {AccumulatorChain} c2
+   * @param {boolean} ignoreAddresses
+   * @param {boolean} ignoreTerminal
+   */
   areChainsStructureEqual(c1, c2, ignoreAddresses, ignoreTerminal) {
     if (!ignoreTerminal) {
       if (!c1.terminal !== !c2.terminal) {
@@ -2543,6 +2807,11 @@ class AccumulatorProcessor extends LogicProcessor {
   }
 
   // Helpers for Transition Logic
+  /**
+   * @param {Requirement | null} cond
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   */
   formatTerminalCondition(cond, ctx, conditions) {
     if (!cond) {
       return "(No Check)";
@@ -2557,6 +2826,11 @@ class AccumulatorProcessor extends LogicProcessor {
     return `${op} ${rhsVal}`;
   }
 
+  /**
+   * @param {AccumulatorChain[]} chains
+   * @param {ExplanationContext} ctx
+   * @param {Requirement[]} conditions
+   */
   buildCondensedChainString(chains, ctx, conditions) {
     let sb = "";
     let i = 0;
@@ -2592,6 +2866,7 @@ class AccumulatorProcessor extends LogicProcessor {
     return sb;
   }
 
+  /** @param {Requirement[]} chain */
   isChainDelta(chain) {
     return chain
       .filter((c) => c.flag && c.flag.name !== "AddAddress")
@@ -2603,6 +2878,7 @@ class AccumulatorProcessor extends LogicProcessor {
 // Main Controller
 // --------------------------------------------------
 
+/** @param {ReqType} t */
 const isMem = (t) =>
   t === ReqType.MEM ||
   t === ReqType.DELTA ||
@@ -2626,6 +2902,10 @@ export class LogicExplainer {
     new StandardConditionProcessor(),
   ];
 
+  /**
+   * @param {Requirement[]} group
+   * @param {NotesLookup} notesLookup
+   */
   static getRegionKeywords(group, notesLookup) {
     // Match regions either enclosed in brackets/parentheses e.g. [US], (PAL)
     // OR as standalone words e.g. "USA", "Europe", "SLUS"
@@ -2636,7 +2916,7 @@ export class LogicExplainer {
 
     for (const req of group) {
       for (const op of [req.lhs, req.rhs]) {
-        if (op && op.type && op.type.addr) {
+        if (op?.isMemory()) {
           const note = ConditionFormatter.getEffectiveNote(notesLookup, op.value);
           if (note && note.note) {
             // Grab the first line that actually has text (handles empty top lines)
@@ -2667,9 +2947,16 @@ export class LogicExplainer {
     return [...found];
   }
 
-  static explainAsset(asset, groups, notesLookup, rangeCache, showDecimal) {
+  /**
+   * @param {Requirement[][]} groups
+   * @param {NotesLookup} notesLookup
+   * @param {NoteRange[] | null} rangeCache
+   * @param {boolean} showDecimal
+   */
+  static explainAsset(groups, notesLookup, rangeCache, showDecimal) {
     let mainText = "";
-    const detailedInfo = {}; // Map<string, string>
+    /** @type {Record<string, string>} */
+    const detailedInfo = {};
 
     if (!groups || groups.length === 0) {
       mainText += "No logic defined.";
@@ -2692,8 +2979,11 @@ export class LogicExplainer {
     // 2. Process Alt Groups
     if (groups.length > 1) {
       const allAlts = groups.slice(1);
+      /** @type {AltGroup[]} */
       const regularAlts = [];
+      /** @type {Requirement[][]} */
       const globalResets = [];
+      /** @type {AltGroup[]} */
       const displayLogic = [];
 
       for (let i = 0; i < allAlts.length; i++) {
@@ -2760,6 +3050,14 @@ export class LogicExplainer {
     return { mainText, detailedInfo };
   }
 
+  /**
+   * @param {AltGroup[]} groupWrappers
+   * @param {NotesLookup} notes
+   * @param {NoteRange[] | null} range
+   * @param {boolean} showDec
+   * @param {Record<string, string>} details
+   * @param {boolean} isUxHeader
+   */
   static processMergedGroups(groupWrappers, notes, range, showDec, details, isUxHeader) {
     let sb = "";
     const processedIndices = new Set();
@@ -2930,6 +3228,13 @@ export class LogicExplainer {
     return sb;
   }
 
+  /**
+   * @param {Requirement[]} group
+   * @param {NotesLookup} notes
+   * @param {NoteRange[] | null} range
+   * @param {boolean} showDec
+   * @param {Record<string, string>} details
+   */
   static explainGroupNatural(
     group,
     notes,
@@ -2940,11 +3245,12 @@ export class LogicExplainer {
     filterRegionLocks = false,
   ) {
     const ctx = new ExplanationContext(group, notes, range, showDec);
+    /** @type {ProcessorResult[]} */
     const results = [];
     let i = 0;
 
     while (i < group.length) {
-      if (filterRegionLocks && group[i].flag && group[i].flag.name === "PauseIf") {
+      if (filterRegionLocks && group[i].flag?.name === "PauseIf") {
         i++;
         continue;
       }
@@ -2967,6 +3273,7 @@ export class LogicExplainer {
     const hasMeasured = group.some((c) => c.flag && c.flag.name.startsWith("Measured"));
     const hasTrigger = group.some((c) => c.flag && c.flag.name === "Trigger");
 
+    /** @param {ProcessorResult} r */
     const isRemnant = (r) => {
       if (
         isUxHeader &&
@@ -3070,6 +3377,7 @@ export class LogicExplainer {
     return sb.trim();
   }
 
+  /** @param {Requirement[]} group */
   static isGroupDisplayOnly(group) {
     const hasUXFlag = group.some(
       (c) =>
@@ -3086,7 +3394,7 @@ export class LogicExplainer {
       if (LogicExplainer.isConditionAlwaysFalse(group[i])) {
         impossibleCount++;
         if (i > 0) {
-          const prevFlag = group[i - 1].flag ? group[i - 1].flag.name : "";
+          const prevFlag = group[i - 1].flag?.name ?? "";
           if (prevFlag.includes("Add") || prevFlag.includes("Sub")) {
             validAccumulatorTerminators++;
           }
@@ -3096,13 +3404,15 @@ export class LogicExplainer {
     return impossibleCount > validAccumulatorTerminators;
   }
 
+  /** @param {Requirement} c */
   static isConditionAlwaysFalse(c) {
     // Check RHS existence before accessing properties
     if (!c.lhs || !c.rhs || c.lhs.type !== ReqType.VALUE || c.rhs.type !== ReqType.VALUE) {
       return false;
     }
-    const left = c.lhs.value;
-    const right = c.rhs.value;
+    // Value operands always have a value.
+    const left = /** @type {number} */ (c.lhs.value);
+    const right = /** @type {number} */ (c.rhs.value);
 
     switch (c.op) {
       case "=":
@@ -3122,15 +3432,12 @@ export class LogicExplainer {
     }
   }
 
+  /** @param {Requirement[]} group */
   static getCoreLogicFingerprint(group) {
     let sb = "";
     let startIndex = 0;
     // Skip leading PauseIf (Region Locks)
-    while (
-      startIndex < group.length &&
-      group[startIndex].flag &&
-      group[startIndex].flag.name === "PauseIf"
-    ) {
+    while (startIndex < group.length && group[startIndex].flag?.name === "PauseIf") {
       startIndex++;
     }
 

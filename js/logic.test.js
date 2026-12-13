@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { CodeNote, CodeNoteSet } from "./achievements";
 import { LogicExplainer } from "./explainer";
 import { ConditionFormatter, Logic, MemSize, ReqType, Requirement } from "./logic";
+/** @import { ChainPart, NoteMatch } from "./achievements" */
 
 const array =
   "[4x16 bytes] Items\n|0x00: [8-bit] State\n0 = Idle\n1 = Ready\n|0x04: [8-bit] Flags\nBit0 = Active\n|0x08: [Float] Ratio\n0.5 = Half";
@@ -19,18 +20,26 @@ function notesForArrays() {
   );
   return notes;
 }
+/**
+ * @param {string} logic
+ * @param {CodeNoteSet} notes
+ */
 const alias = (logic, notes) => {
   const group = Logic.fromString(logic).groups[0];
   return ConditionFormatter.resolveAlias(
-    group.at(-1).lhs.value,
+    /** @type {number} */ (/** @type {Requirement} */ (group.at(-1)).lhs.value),
     group,
     group.length - 1,
     notes,
     [],
   );
 };
+/**
+ * @param {string} logic
+ * @param {CodeNoteSet} notes
+ */
 const explain = (logic, notes) =>
-  LogicExplainer.explainAsset(null, Logic.fromString(logic).groups, notes, [], true).mainText;
+  LogicExplainer.explainAsset(Logic.fromString(logic).groups, notes, [], true).mainText;
 
 describe("requirement copies", () => {
   it("keeps the hit count", () => {
@@ -70,10 +79,12 @@ describe("operand max values", () => {
 });
 
 describe("array note explanations", () => {
-  it.each([
-    ["direct", 0x1030, "", []],
-    ["indirect", 0x50, "I:0xX002000_", [{ type: "base", value: 0x2000 }]],
-  ])(
+  it.each(
+    /** @type {[string, number, string, ChainPart[]][]} */ ([
+      ["direct", 0x1030, "", []],
+      ["indirect", 0x50, "I:0xX002000_", [{ type: "base", value: 0x2000 }]],
+    ]),
+  )(
     "uses %s array fields for aliases, enums, bit labels and floats",
     (label, address, prefix, chain) => {
       const notes = notesForArrays();
@@ -96,6 +107,7 @@ describe("array note explanations", () => {
 
   it("follows a pointer stored in the last root-array element", () => {
     const notes = notesForArrays();
+    /** @type {ChainPart[]} */
     const chain = [{ type: "base", value: 0x3018 }];
     expect(alias("I:0xX003018_0xH000008=1", notes)).toBe("State");
     expect(ConditionFormatter.resolveEnum(1, 8, MemSize.BYTE, notes, chain)).toBe("Ready");
@@ -108,7 +120,7 @@ describe("array note explanations", () => {
       prefix,
       chain,
       expectedAlias,
-    ] of /** @type {[number, string, object[], string][]} */ ([
+    ] of /** @type {[number, string, ChainPart[], string][]} */ ([
       [0x1032, "", [], "Items +0x32"],
       [0x1040, "", [], ""],
       [0x60, "I:0xX002000_", [{ type: "base", value: 0x2000 }], ""],
@@ -121,6 +133,7 @@ describe("array note explanations", () => {
   it("does not label a chain reading inside a plain root pointer", () => {
     const notes = new CodeNoteSet();
     notes.add(new CodeNote(0x1000, "[32-bit pointer] Root\n+0x04: [8-bit] State\n1 = Ready"));
+    /** @type {ChainPart[]} */
     const chain = [{ type: "base", value: 0x1001 }];
     expect(ConditionFormatter.resolveNote(notes, 4, chain)).toBeNull();
     expect(ConditionFormatter.resolveEnum(1, 4, MemSize.BYTE, notes, chain)).toBeNull();
@@ -137,14 +150,16 @@ describe("array note explanations", () => {
   it("looks up each redirect address once and retains source-relative offsets", () => {
     const notes = notesForArrays();
     notes.add(new CodeNote(0x4000, "[64 bytes] Reference\nrefer to $0x1000"));
+    /** @type {number[]} */
     const addresses = [];
     const lookup = {
+      /** @param {number} address */
       get(address) {
         addresses.push(address);
         return notes.get(address);
       },
     };
-    const match = ConditionFormatter.resolveNote(lookup, 0x4034);
+    const match = /** @type {NoteMatch} */ (ConditionFormatter.resolveNote(lookup, 0x4034));
     expect(match.node.description).toContain("Flags");
     expect(match.offset).toBe(0);
     expect(addresses).toEqual([0x4034, 0x1000]);
@@ -156,14 +171,18 @@ describe("array note explanations", () => {
     const notes = new CodeNoteSet();
     notes.add(new CodeNote(0x1000, "[64 bytes] First\nrefer to $0x4000"));
     notes.add(new CodeNote(0x4000, "[64 bytes] Second\nrefer to $0x1000"));
+    /** @type {number[]} */
     const addresses = [];
     const lookup = {
+      /** @param {number} address */
       get(address) {
         addresses.push(address);
         return notes.get(address);
       },
     };
-    expect(ConditionFormatter.resolveNote(lookup, 0x4030).offset).toBe(48);
+    expect(/** @type {NoteMatch} */ (ConditionFormatter.resolveNote(lookup, 0x4030)).offset).toBe(
+      48,
+    );
     expect(addresses).toHaveLength(6);
   });
 
@@ -205,10 +224,10 @@ describe("array note explanations", () => {
     });
   }
 
-  for (const [header, size] of [
+  for (const [header, size] of /** @type {[string, MemSize][]} */ ([
     ["double", MemSize.DBL32],
     ["MBF40", MemSize.MBF32],
-  ]) {
+  ])) {
     for (const indirect of [false, true]) {
       it(`preserves ${header} value labels for ${indirect ? "pointer fields" : "direct notes"}`, () => {
         const notes = new CodeNoteSet();
@@ -217,6 +236,7 @@ describe("array note explanations", () => {
           new CodeNote(0x1000, indirect ? `[32-bit pointer] Root\n+0x08: ${field}` : field),
         );
         const address = indirect ? 8 : 0x1000;
+        /** @type {ChainPart[]} */
         const chain = indirect ? [{ type: "base", value: 0x1000 }] : [];
         expect(ConditionFormatter.resolveEnum(1, address, size, notes, chain)).toBe("Enabled");
         expect(ConditionFormatter.resolveEnum(1.5, address, size, notes, chain)).toBe("Half");

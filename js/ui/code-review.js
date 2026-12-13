@@ -1,5 +1,7 @@
 /* oxlint-disable react/static-components */
 import { useEffect, useState, useRef } from "react";
+/** @import { ReactNode } from "react" */
+/** @import { Achievement, Leaderboard } from "../achievements" */
 /** @import { FeedbackRule } from "../checks/issue" */
 import { FeedbackSeverity } from "../checks/issue";
 import { Feedback } from "../feedback";
@@ -7,6 +9,17 @@ import { ReqFlag, MemSize } from "../logic";
 import { copy_to_clipboard, ConsoleIcon, KeywordList, SetBadge, AssetCard } from "./shared";
 import { game } from "./state";
 
+/**
+ * @param {Achievement} ach
+ * @param {string[]} ops
+ */
+const usesOps = (ach, ops) =>
+  ops.some((op) => (ach.feedback.stats.source_modification.get(op) ?? 0) > 0);
+
+/**
+ * @param {(Achievement | Leaderboard)[]} assets
+ * @param {FeedbackRule[]} warn
+ */
 function has_issue(assets, warn) {
   return assets.some((asset) =>
     asset.feedback.issues.some((g) =>
@@ -37,14 +50,23 @@ export function CodeReviewOverview() {
   const pDelta =
     all_assets.filter((asset) =>
       asset.feedback.issues.some((g) =>
-        g.some((issue) => [Feedback.IMPROPER_DELTA, Feedback.MISSING_DELTA].includes(issue.type)),
+        g.some((issue) =>
+          /** @type {FeedbackRule[]} */ ([
+            Feedback.IMPROPER_DELTA,
+            Feedback.MISSING_DELTA,
+          ]).includes(issue.type),
+        ),
       ),
     ).length / all_assets.length;
   const pUUO =
     all_assets.filter((asset) =>
       asset.feedback.issues.some((g) =>
         g.some((issue) =>
-          [Feedback.UUO_PAUSE, Feedback.UUO_RESET, Feedback.UUO_RNI].includes(issue.type),
+          /** @type {FeedbackRule[]} */ ([
+            Feedback.UUO_PAUSE,
+            Feedback.UUO_RESET,
+            Feedback.UUO_RNI,
+          ]).includes(issue.type),
         ),
       ),
     ).length / all_assets.length;
@@ -117,11 +139,7 @@ export function CodeReviewOverview() {
     "",
     !all_stats.some((stats) => stats.addhits_complex_or > 0) ? "-" : 1,
     !stats.all_flags.has(ReqFlag.ADDSOURCE) && !stats.all_flags.has(ReqFlag.SUBSOURCE) ? "-" : 1,
-    !achievements.some((ach) =>
-      ["*", "/", "+", "-"].some((op) => ach.feedback.stats.source_modification.get(op) > 0),
-    )
-      ? "-"
-      : 1,
+    !achievements.some((ach) => usesOps(ach, ["*", "/", "+", "-"])) ? "-" : 1,
     !all_stats.some((stats) => stats.pause_ifs > stats.pause_locks)
       ? "-"
       : has_issue(all_assets, [Feedback.UUO_PAUSE])
@@ -149,11 +167,7 @@ export function CodeReviewOverview() {
     !stats.all_flags.has(ReqFlag.ADDADDRESS) ? "-" : 1,
     "",
     !stats.using_remember_recall.length ? "-" : 1,
-    !achievements.some((ach) =>
-      ["&", "^", "%"].some((op) => ach.feedback.stats.source_modification.get(op) > 0),
-    )
-      ? "-"
-      : 1,
+    !achievements.some((ach) => usesOps(ach, ["&", "^", "%"])) ? "-" : 1,
     ![
       MemSize.DBL32,
       MemSize.DBL32_BE,
@@ -167,6 +181,7 @@ export function CodeReviewOverview() {
     "",
   ];
 
+  /** @param {{ assets: (Achievement | Leaderboard)[], label: ReactNode, warn?: FeedbackRule[] }} props */
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function AssetCardList({ assets, label, warn = /** @type {FeedbackRule[]} */ ([]) }) {
     const body = assets.map((asset) => (
@@ -191,10 +206,12 @@ export function CodeReviewOverview() {
     );
   }
 
+  /** @param {{ flag: ReqFlag, warn?: FeedbackRule[] }} props */
   function AssetsByFlag({ flag, warn = /** @type {FeedbackRule[]} */ ([]) }) {
+    // generate_set_stats adds an entry for every flag.
     return (
       <AssetCardList
-        assets={[...stats.using_flag.get(flag)]}
+        assets={[.../** @type {Set<Achievement | Leaderboard>} */ (stats.using_flag.get(flag))]}
         label={
           <>
             <code>{flag.name}</code>
@@ -403,11 +420,7 @@ export function CodeReviewOverview() {
           <li>Source modification:</li>
           <ul>
             <AssetCardList
-              assets={achievements.filter((ach) =>
-                ["*", "/", "+", "-"].some(
-                  (op) => ach.feedback.stats.source_modification.get(op) > 0,
-                ),
-              )}
+              assets={achievements.filter((ach) => usesOps(ach, ["*", "/", "+", "-"]))}
               label={
                 <>
                   Using <code>*</code>, <code>/</code>, <code>+</code>, <code>-</code>
@@ -416,9 +429,7 @@ export function CodeReviewOverview() {
               warn={[]}
             />
             <AssetCardList
-              assets={achievements.filter((ach) =>
-                ["&", "^", "%"].some((op) => ach.feedback.stats.source_modification.get(op) > 0),
-              )}
+              assets={achievements.filter((ach) => usesOps(ach, ["&", "^", "%"]))}
               label={
                 <>
                   Using <code>&</code>, <code>^</code>, <code>%</code>
@@ -522,6 +533,10 @@ function BadgeGrid({ set = game.set }) {
       canvas.getContext("2d", { willReadFrequently: true })
     );
 
+    /**
+     * @param {string} url
+     * @returns {Promise<HTMLImageElement | null>}
+     */
     const loadImage = (url) => {
       return new Promise((resolve) => {
         const img = new Image();
@@ -554,14 +569,20 @@ function BadgeGrid({ set = game.set }) {
 
       // 3. Draw Text Metadata
       const authorlist = achs.map((a) => a.author).filter(Boolean);
+      /** @type {[string | null, number][]} */
       const authcount = [],
         authors = new Set(authorlist);
       for (const auth of authors) {
         authcount.push([auth, authorlist.filter((x) => x === auth).length]);
       }
-      authcount.sort(([a, _1], [b, _2]) => b - a);
+      authcount.sort(([, a], [, b]) => b - a);
 
-      /** @param {string | null} [font] */
+      /**
+       * @param {string} text
+       * @param {number} x
+       * @param {number} y
+       * @param {string | null} [font]
+       */
       function dropShadow(text, x, y, font = null, maxwidth = 10_000) {
         if (font) {
           ctx.font = font;

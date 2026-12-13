@@ -1,5 +1,8 @@
-/** @import { CSSProperties, ReactNode } from "react" */
-/** @import { RichPresence } from "../achievements" */
+/** @import { ChangeEvent as ReactChangeEvent, CSSProperties, ReactNode } from "react" */
+/** @import { RichPresence, RichPresenceDisplayString, RichPresenceLookup } from "../achievements" */
+/** @import { Issue } from "../checks/issue" */
+/** @import { IssueGroup } from "../feedback" */
+/** @import { Requirement } from "../logic" */
 
 import { useEffect, useState, useRef, useMemo, Fragment } from "react";
 import { Logic } from "../logic";
@@ -12,6 +15,9 @@ import {
 import { ConsoleIcon, SetBadge } from "./shared";
 import { game } from "./state";
 
+/** @typedef {{ type: "display" | "lookup" | "formatter", index: number, macro: string }} RPSelection */
+
+/** @param {number} severity */
 const getIcon = (severity) => {
   if (severity >= 3) {
     return "❌";
@@ -25,7 +31,10 @@ const getIcon = (severity) => {
   return "✔️";
 };
 
-/** @returns {CSSProperties} */
+/**
+ * @param {boolean} isOpen
+ * @returns {CSSProperties}
+ */
 const arrowStyle = (isOpen) => ({
   width: "20px",
   display: "inline-block",
@@ -35,6 +44,17 @@ const arrowStyle = (isOpen) => ({
   transition: "transform 0.3s ease",
 });
 
+/**
+ * @param {{
+ *   script: RichPresence,
+ *   selectedItem: RPSelection,
+ *   setSelectedItem: (item: RPSelection) => void,
+ *   dsSeverities: number[],
+ *   lookupSeverities: number[],
+ *   formatterSeverities: number[],
+ *   sidebarWidth: number,
+ * }} props
+ */
 function RARPTreeView({
   script,
   selectedItem,
@@ -45,6 +65,7 @@ function RARPTreeView({
   sidebarWidth,
 }) {
   const [expanded, setExpanded] = useState({ lookups: true, formatters: true, display: true });
+  /** @param {"lookups" | "formatters" | "display"} cat */
   const toggle = (cat) => setExpanded((prev) => ({ ...prev, [cat]: !prev[cat] }));
 
   const formatters = script.scriptLookups.filter(
@@ -131,6 +152,15 @@ function RARPTreeView({
   );
 }
 
+/**
+ * @param {{
+ *   ds: RichPresenceDisplayString,
+ *   isHex: boolean,
+ *   toggleHex: () => void,
+ *   selectedItem: RPSelection,
+ *   setSelectedItem: (item: RPSelection) => void,
+ * }} props
+ */
 function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem }) {
   const selectedLogic = selectedItem.macro || "Condition";
   const macros = ds.parts.filter((p) => p.isMacro);
@@ -142,6 +172,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
   const topRowRef = useRef(/** @type {HTMLDivElement | null} */ (null));
 
   useEffect(() => {
+    /** @param {MouseEvent} e */
     const handleMouseMove = (e) => {
       if (!isDragging) {
         return;
@@ -181,6 +212,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
     };
   }, [isDragging]);
 
+  /** @param {ReactChangeEvent<HTMLSelectElement>} e */
   const handleLogicChange = (e) => {
     setSelectedItem({ ...selectedItem, macro: e.target.value });
   };
@@ -252,7 +284,8 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
         >
           <div className="rarp-panel-header">Live Preview Panel</div>
           <div className="rarp-panel-content">
-            <RARPLivePreview displayString={ds} script={game.rp} />
+            {/* This editor renders only inside RichPresenceOverview, which requires game.rp. */}
+            <RARPLivePreview displayString={ds} script={/** @type {RichPresence} */ (game.rp)} />
           </div>
         </div>
       </div>
@@ -277,6 +310,15 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
   );
 }
 
+/**
+ * @param {{
+ *   script: RichPresence,
+ *   selectedItem: RPSelection,
+ *   setSelectedItem: (item: RPSelection) => void,
+ *   isHex: boolean,
+ *   toggleHex: () => void,
+ * }} props
+ */
 function RARPDetailView({ script, selectedItem, setSelectedItem, isHex, toggleHex }) {
   if (selectedItem.type === "display") {
     const ds = script.displayStrings[selectedItem.index];
@@ -365,24 +407,7 @@ function RARPDetailView({ script, selectedItem, setSelectedItem, isHex, toggleHe
   );
 }
 
-// Extract text from React detail elements to map null-target issues
-// oxlint-disable-next-line no-unused-vars
-function extractReactText(node) {
-  if (!node) {
-    return "";
-  }
-  if (typeof node === "string") {
-    return node;
-  }
-  if (Array.isArray(node)) {
-    return node.map(extractReactText).join("");
-  }
-  if (node.props && node.props.children) {
-    return extractReactText(node.props.children);
-  }
-  return "";
-}
-
+/** @param {{ issues: IssueGroup[], onIssueClick: (issue: Issue) => void }} props */
 function RPAssetFeedback({ issues, onIssueClick }) {
   if (!issues || issues.length === 0 || !issues.some((g) => g.length > 0)) {
     return null;
@@ -444,11 +469,13 @@ export function RichPresenceOverview() {
   const feedback = script.feedback;
 
   const [viewMode, setViewMode] = useState(() => localStorage.getItem("pref-rpViewMode") || "rarp");
-  const [selectedItem, setSelectedItem] = useState({
-    type: "display",
-    index: 0,
-    macro: "Condition",
-  });
+  const [selectedItem, setSelectedItem] = useState(
+    /** @type {RPSelection} */ ({
+      type: "display",
+      index: 0,
+      macro: "Condition",
+    }),
+  );
   const [logicData, setLogicData] = useState(/** @type {Logic | null} */ (null));
 
   // Splitter State for RP UI Sidebar
@@ -470,6 +497,7 @@ export function RichPresenceOverview() {
 
   // Global mouse events for RP sidebar splitter
   useEffect(() => {
+    /** @param {MouseEvent} e */
     const handleMouseMove = (e) => {
       if (!isDraggingSidebar) {
         return;
@@ -510,6 +538,7 @@ export function RichPresenceOverview() {
   }, [isDraggingSidebar]);
 
   const reqToNav = useMemo(() => {
+    /** @type {Record<string, RPSelection>} */
     const map = {};
     script.displayStrings.forEach((ds, dsIndex) => {
       map[ds.toRefString()] = { type: "display", index: dsIndex, macro: "Condition" };
@@ -562,7 +591,12 @@ export function RichPresenceOverview() {
       feedback.issues.forEach((group) =>
         group.forEach((issue) => {
           if (issue.target) {
-            const nav = reqToNav[issue.target.toRefString()];
+            // Rich presence checks target only these classes, never strings.
+            const target =
+              /** @type {Requirement | RichPresenceLookup | RichPresenceDisplayString} */ (
+                issue.target
+              );
+            const nav = reqToNav[target.toRefString()];
             if (nav) {
               if (nav.type === "display") {
                 dsSev[nav.index] = Math.max(dsSev[nav.index], issue.severity);
@@ -579,11 +613,16 @@ export function RichPresenceOverview() {
     return { dsSeverities: dsSev, lookupSeverities: lSev, formatterSeverities: fSev };
   }, [script, feedback, reqToNav]);
 
+  /** @param {Issue} issue */
   const handleIssueClick = (issue) => {
     if (!issue.target) {
       return;
     }
-    const reqRef = issue.target.toRefString();
+    // Rich presence checks target only these classes, never strings.
+    const target = /** @type {Requirement | RichPresenceLookup | RichPresenceDisplayString} */ (
+      issue.target
+    );
+    const reqRef = target.toRefString();
     const nav = reqToNav[reqRef];
 
     if (nav) {
@@ -598,7 +637,7 @@ export function RichPresenceOverview() {
           if (el) {
             el.scrollIntoView({ behavior: "smooth", block: "center" });
             el.classList.add("selected");
-          } else if (issue.target.parts) {
+          } else if ("parts" in target) {
             // If it's a general Display String issue targeting the string itself
             const mainContainer = document.getElementById(reqRef);
             if (mainContainer) {

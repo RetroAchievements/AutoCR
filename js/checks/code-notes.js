@@ -1,6 +1,8 @@
 import { Fragment } from "react";
 import { toDisplayHex } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { CodeNoteSet } from "../achievements" */
+/** @import { Game } from "../game" */
 /** @import { FeedbackRule } from "./issue" */
 
 /** @satisfies {Readonly<Record<string, FeedbackRule>>} */
@@ -49,6 +51,10 @@ export const CodeNoteFeedback = Object.freeze({
   },
 });
 
+/**
+ * @param {CodeNoteSet} notes
+ * @param {Game} game
+ */
 function* check_notes_bad_regions(notes, game) {
   const regions = game.set.console?.regions || [];
   let ri = 0;
@@ -116,6 +122,7 @@ function* check_notes_bad_regions(notes, game) {
   }
 }
 
+/** @param {CodeNoteSet} notes */
 function* check_notes_missing_size(notes) {
   for (const note of notes) {
     if (note.type == null && note.size === 1 && !note.isGeneralGameNotesOnly()) {
@@ -138,6 +145,7 @@ function* check_notes_missing_size(notes) {
 
 const NUMERIC_RE = /\b(0x)?([0-9a-f]{2,})\b/gi;
 
+/** @param {CodeNoteSet} notes */
 function* check_notes_enum_hex(notes) {
   for (const note of notes) {
     if (note.enum) {
@@ -177,6 +185,7 @@ function* check_notes_enum_hex(notes) {
   }
 }
 
+/** @param {CodeNoteSet} notes */
 function* check_notes_enum_size_mismatch(notes) {
   for (const note of notes) {
     if (note.enum && note.type) {

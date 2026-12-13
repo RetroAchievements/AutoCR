@@ -12,7 +12,12 @@ import { analyze_title_case } from "../js/titlecase.js";
 import samples from "../test/fixtures/titlecase-reference.json";
 
 const verbose = process.argv.includes("--verbose");
+/** @param {string} s */
 const normalize = (s) => s.replaceAll(/\s+/g, " ").trim();
+/**
+ * @param {number} n
+ * @param {number} total
+ */
 const percent = (n, total) => `${((100 * n) / total).toFixed(2)}%`;
 
 let match = 0;

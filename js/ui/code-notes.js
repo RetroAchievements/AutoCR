@@ -1,7 +1,9 @@
 /** @import { IssueGroup } from "../feedback" */
-/** @import { CodeNote } from "../achievements" */
+/** @import { CodeNote, Leaderboard } from "../achievements" */
+/** @import { IssueTarget } from "../checks/issue" */
+/** @import { MouseEvent as ReactMouseEvent } from "react" */
 import { useState, Fragment } from "react";
-import { Achievement, Leaderboard } from "../achievements";
+import { Achievement } from "../achievements";
 import { toDisplayHex } from "../logic";
 import { jump_to_asset } from "./navigation";
 import { ConsoleIcon, AssetFeedback, SetBadge } from "./shared";
@@ -12,8 +14,14 @@ function CodeNotesTable({
   notes = /** @type {CodeNote[]} */ ([]),
   issues: issueGroups = /** @type {IssueGroup[]} */ ([]),
 }) {
+  /** @param {{ asset: Achievement | Leaderboard | string }} props */
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function LinkToAsset({ asset }) {
+    if (typeof asset === "string") {
+      return <>{asset}</>;
+    }
+
+    /** @param {ReactMouseEvent} e */
     const handleclick = (e) => {
       jump_to_asset(asset);
       TooltipManager.startHide();
@@ -21,7 +29,7 @@ function CodeNotesTable({
       return false;
     };
 
-    const route = document.getElementById(asset?.toRefString?.())?.getAttribute("data-route");
+    const route = document.getElementById(asset.toRefString())?.getAttribute("data-route");
     // oxlint-disable-next-line @nkzw/no-instanceof
     if (asset instanceof Achievement) {
       return (
@@ -32,19 +40,15 @@ function CodeNotesTable({
           </a>
         </>
       );
-      // oxlint-disable-next-line @nkzw/no-instanceof
-    } else if (asset instanceof Leaderboard) {
-      return (
-        <>
-          📊{" "}
-          <a href={`#!/game/${game.id}${route}`} onClick={handleclick}>
-            {asset.title}
-          </a>
-        </>
-      );
-    } else {
-      return <>{asset}</>;
     }
+    return (
+      <>
+        📊{" "}
+        <a href={`#!/game/${game.id}${route}`} onClick={handleclick}>
+          {asset.title}
+        </a>
+      </>
+    );
   }
 
   const issues = issueGroups.flat();
@@ -143,7 +147,7 @@ export function CodeNotesOverview() {
   const [hideUnused, setHideUnused] = useState(false);
   const [hideUsed, setHideUsed] = useState(false);
 
-  let displaynotes = game.notes.filter((note) => authState[note.author]);
+  let displaynotes = game.notes.filter((note) => authState[String(note.author)]);
   if (warnsOnly) {
     displaynotes = displaynotes.filter((note) => feedback_targets.has(note));
   }
@@ -153,6 +157,7 @@ export function CodeNotesOverview() {
   if (hideUsed) {
     displaynotes = displaynotes.filter((note) => note.assetList.length === 0);
   }
+  /** @type {Set<IssueTarget>} */
   const shownNotes = new Set(displaynotes);
   const displayissues = feedback.issues.map((group) =>
     group.filterIssues((issue) => !issue.target || shownNotes.has(issue.target)),
@@ -181,7 +186,9 @@ export function CodeNotesOverview() {
                     defaultChecked
                     onChange={(e) => {
                       setAuthState(
-                        Object.assign({}, authState, { [name]: e.currentTarget.checked }),
+                        Object.assign({}, authState, {
+                          [String(name)]: e.currentTarget.checked,
+                        }),
                       );
                     }}
                     type="checkbox"

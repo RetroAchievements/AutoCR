@@ -1,4 +1,9 @@
 /** @import { ReactNode } from "react" */
+/** @import { CodeNote, RichPresenceDisplayString, RichPresenceLookup } from "../achievements" */
+/** @import { Requirement } from "../logic" */
+
+// What an issue points at: a requirement, a code note, a rich presence part, or an asset field name.
+/** @typedef {Requirement | CodeNote | RichPresenceLookup | RichPresenceDisplayString | string | null} IssueTarget */
 
 export const FeedbackSeverity = Object.freeze({
   PASS: 0,
@@ -20,6 +25,7 @@ export const FeedbackSeverity = Object.freeze({
 export class Issue {
   /** @type {FeedbackRule} */
   type;
+  /** @type {IssueTarget} */
   target;
   /** @type {FeedbackSeverity} */
   severity;
@@ -30,6 +36,7 @@ export class Issue {
   macro;
   /**
    * @param {FeedbackRule} type
+   * @param {IssueTarget} target
    * @param {ReactNode} [detail]
    */
   constructor(type, target, detail = null) {

@@ -1,6 +1,11 @@
 /* oxlint-disable react/static-components */
 /** @import { ReactNode } from "react" */
-/** @import { ReqOperand } from "../logic" */
+/** @import { ChangeEvent } from "react" */
+/** @import { ChainPart } from "../achievements" */
+/** @import { Issue } from "../checks/issue" */
+/** @import { IssueGroup } from "../feedback" */
+/** @import { LogicStats as LogicStatsType } from "../stats" */
+/** @import { Logic, Requirement, ReqOperand } from "../logic" */
 import { useState, Fragment } from "react";
 import { FeedbackSeverity } from "../checks/issue";
 import { ReqFlag, ConditionFormatter, ReqType } from "../logic";
@@ -8,10 +13,21 @@ import { copy_to_clipboard, KeywordList } from "./shared";
 import { game } from "./state";
 import { TooltipManager } from "./tooltip";
 
+/**
+ * @param {{
+ *   operand: ReqOperand | null,
+ *   skipNote?: boolean,
+ *   chainInfo?: ChainPart[],
+ *   showAliases?: boolean,
+ *   contextOperand?: ReqOperand | null,
+ *   group?: Requirement[] | null,
+ *   rowIndex?: number,
+ * }} props
+ */
 function OperandCells({
   operand,
   skipNote = false,
-  chainInfo = /** @type {{ type: string, value: number }[]} */ ([]),
+  chainInfo = /** @type {ChainPart[]} */ ([]),
   showAliases = false,
   contextOperand = /** @type {ReqOperand | null} */ (null),
   group = null,
@@ -28,21 +44,16 @@ function OperandCells({
     }
 
     // 1. MEMORY TYPE
-    if (operand.type.addr) {
+    if (operand.isMemory()) {
+      const addr = operand.value;
       /** @type {ReactNode} */
       let displayValue = null;
       if (showAliases) {
-        const alias = ConditionFormatter.resolveAlias(
-          operand.value,
-          group,
-          rowIndex,
-          game.notes,
-          null,
-        );
+        const alias = ConditionFormatter.resolveAlias(addr, group, rowIndex, game.notes, null);
         if (alias) {
           // Set title to full alias so hover shows full text if truncated
           displayValue = (
-            <span className="alias" title={`${alias} (0x${operand.value.toString(16)})`}>
+            <span className="alias" title={`${alias} (0x${addr.toString(16)})`}>
               {alias}
             </span>
           );
@@ -50,6 +61,7 @@ function OperandCells({
       }
 
       if (!displayValue) {
+        /** @type {ReactNode} */
         let memaddr = operand.toValueString();
         if (chainInfo.length) {
           memaddr = (
@@ -63,7 +75,7 @@ function OperandCells({
         displayValue = memaddr;
       }
 
-      const note_text = game.notes.get_text(operand.value, chainInfo);
+      const note_text = game.notes.get_text(addr, chainInfo);
 
       if (!skipNote && note_text) {
         return (
@@ -151,12 +163,23 @@ function OperandCells({
   );
 }
 
+/**
+ * @param {{
+ *   group: Requirement[],
+ *   gi: number,
+ *   logic: Logic,
+ *   issues: Issue[],
+ *   showAliases: boolean,
+ *   collapseAddAddress: boolean,
+ * }} props
+ */
 function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress }) {
   let header = gi === 0 ? "Core Group" : `Alt Group ${gi}`;
   if (logic.value) {
     header = `Value Group ${gi + 1}`;
   }
 
+  /** @type {ChainPart[]} */
   let chain_context = [];
 
   return (
@@ -188,15 +211,17 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
           // Do not add the Index to the chain context, so the Base (next line) resolves as a direct address.
           const isArrayIndexing =
             chain_context.length === 0 &&
-            (!req.lhs.type.addr || !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value));
+            (!req.lhs.isMemory() ||
+              !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value));
 
           if (!isArrayIndexing) {
-            if (chain_context.length === 0 && req.lhs.type.addr) {
-              chain_context.push({ type: "base", value: req.lhs.value });
-            } else if (req.lhs.type.addr) {
-              chain_context.push({ type: "offset", value: req.lhs.value });
+            if (req.lhs.isMemory()) {
+              chain_context.push({
+                type: chain_context.length === 0 ? "base" : "offset",
+                value: req.lhs.value,
+              });
             }
-            if (req.rhs && req.rhs.type.addr) {
+            if (req.rhs?.isMemory()) {
               chain_context.push({ type: "offset", value: req.rhs.value });
             }
           }
@@ -260,6 +285,14 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
   );
 }
 
+/**
+ * @param {{
+ *   logic: Logic,
+ *   issues?: IssueGroup[],
+ *   isHex?: boolean | null,
+ *   toggleHex?: (() => void) | null,
+ * }} props
+ */
 export function LogicTable({
   logic,
   issues = [],
@@ -281,7 +314,7 @@ export function LogicTable({
   // Determine effective hex state
   const effectiveIsHex = isHex !== null && isHex !== undefined ? isHex : internalIsHex;
 
-  issues = [].concat(...issues);
+  const flatIssues = issues.flat();
   const collapseID = "collapse-addaddress-" + crypto.randomUUID();
   const aliasID = "show-aliases-" + crypto.randomUUID();
 
@@ -295,16 +328,18 @@ export function LogicTable({
     }
   };
 
+  /** @param {ChangeEvent<HTMLInputElement>} e */
   const toggleCollapse = (e) => {
     const newVal = e.currentTarget.checked;
     setCollapseAddAddress(newVal);
-    localStorage.setItem("pref-collapseAddAddress", newVal);
+    localStorage.setItem("pref-collapseAddAddress", String(newVal));
   };
 
+  /** @param {ChangeEvent<HTMLInputElement>} e */
   const toggleAliases = (e) => {
     const newVal = e.currentTarget.checked;
     setShowAliases(newVal);
-    localStorage.setItem("pref-showAliases", newVal);
+    localStorage.setItem("pref-showAliases", String(newVal));
   };
 
   return (
@@ -320,7 +355,7 @@ export function LogicTable({
                 collapseAddAddress={collapseAddAddress}
                 gi={gi}
                 group={g}
-                issues={issues}
+                issues={flatIssues}
                 key={gi}
                 logic={logic}
                 showAliases={showAliases}
@@ -359,6 +394,7 @@ export function LogicTable({
   );
 }
 
+/** @param {{ logic: Logic, stats: LogicStatsType }} props */
 export function LogicStats({ logic, stats }) {
   function LogicOnlyStats() {
     if (logic && logic.value) {
@@ -372,7 +408,7 @@ export function LogicStats({ logic, stats }) {
             <span title="a checkpoint hit is a hitcount of 1, which locks when satisfied">
               Checkpoint hits
             </span>
-            : {stats.hit_counts_one}
+            : {stats.checkpoint_hits}
           </li>
         </ul>
         <li>Pauses and Resets</li>
@@ -391,7 +427,8 @@ export function LogicStats({ logic, stats }) {
 
   return (
     <ul>
-      <li>Memory Length: {logic.mem.length} / 65535</li>
+      {/* Logic.fromString sets mem unless parsing threw. */}
+      <li>Memory Length: {/** @type {string} */ (logic.mem).length} / 65535</li>
       <li>
         Group Count: {stats.group_count}{" "}
         {logic && logic.value ? `value groups` : `(1 Core + ${stats.alt_groups} Alts)`}
