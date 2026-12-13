@@ -1,9 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { CodeNote, CodeNoteSet } from "./achievements";
 import { NoteKind } from "./note-kind";
+/** @import { ChainPart, NoteMatch } from "./achievements" */
 
 // Parity cases from RAIntegration 1.5.0 ArrayMemoryNoteModel_Tests and PR #37's review.
 const inventory = "[4x16 bytes] Inventory\n|0x00: [32-bit] Item Type\n|0x04: [16-bit] Quantity";
+/**
+ * @param {CodeNote} note
+ * @param {number[]} offsets
+ */
 const field = (note, offsets) => note.resolve(offsets)?.node.description;
 
 describe("array code notes", () => {
@@ -188,7 +193,7 @@ describe("array code notes", () => {
       "[4x16 bytes] Items\n0 = First\n1 = Second\n|0x00: [8-bit] State\n0 = Incomplete\n1 = Complete",
     );
     expect(note.enum).toBeNull();
-    expect(note.resolve([16]).node.content).toContain("1 = Complete");
+    expect(/** @type {NoteMatch} */ (note.resolve([16])).node.content).toContain("1 = Complete");
   });
 
   for (const prefix of ["│", "├", "└", "| "]) {
@@ -217,7 +222,7 @@ describe("array code notes", () => {
     );
     expect(field(note, [0, 4])).toBe("[8-bit] First");
     expect(field(note, [0, 8])).toBe("[8-bit] Second");
-    expect(note.resolve([0, 4]).node.content).toContain("|0 = note");
+    expect(/** @type {NoteMatch} */ (note.resolve([0, 4])).node.content).toContain("|0 = note");
     expect(note.noteNodes[0].children).toHaveLength(1);
   });
 
@@ -227,7 +232,7 @@ describe("array code notes", () => {
       "[4x16 bytes] Items\n|0x04oops: Bad\n|0X08: Bad\n|0x00: [8-bit] State\n||0x00: Not a child",
     );
     expect(note.noteNodes[0].children).toHaveLength(1);
-    expect(note.resolve([0]).node.children).toHaveLength(0);
+    expect(/** @type {NoteMatch} */ (note.resolve([0])).node.children).toHaveLength(0);
     const text = new CodeNote(0, "[ASCII, 16 bytes] Name\n+0x00: Not a field");
     expect(text.noteNodes[0].children).toHaveLength(0);
     expect(new CodeNote(0, "").resolve([0])).toBeNull();
@@ -280,6 +285,7 @@ describe("array code notes", () => {
     );
     expect(notes.get_text(0x1034)).toContain("Quantity");
     expect(notes.get_text(0x1040)).toBeNull();
+    /** @type {ChainPart[]} */
     const chain = [
       { type: "base", value: 0x2000 },
       { type: "offset", value: 0xcc },

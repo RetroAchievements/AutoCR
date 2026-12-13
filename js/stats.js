@@ -1,15 +1,107 @@
-import { BitProficiency, PAUSERESET, ReqFlag, ReqType, MemSize, Logic } from "./logic";
+import { BitProficiency, PAUSERESET, ReqFlag, ReqType, MemSize } from "./logic";
+/** @import { Logic } from "./logic" */
 import { Leaderboard, AssetState } from "./achievements";
-/** @import { Achievement } from "./achievements" */
+/** @import { Achievement, LeaderboardTag, LookupRange, RichPresence } from "./achievements" */
+/** @import { Game } from "./game" */
+/** @import { FormatType, Requirement } from "./logic" */
 
+/**
+ * @typedef {object} LogicStats
+ * @property {number} mem_length
+ * @property {number} group_count
+ * @property {number} alt_groups
+ * @property {number} group_maxsize
+ * @property {number} cond_count
+ * @property {Set<ReqFlag>} unique_flags
+ * @property {Set<string>} unique_cmps
+ * @property {Set<MemSize>} unique_sizes
+ * @property {Set<MemSize>} unique_sizes_all
+ * @property {number} max_chain
+ * @property {number} hit_targets
+ * @property {number} checkpoint_hits
+ * @property {number} hit_target_many
+ * @property {number} pause_ifs
+ * @property {number} pause_locks
+ * @property {number} reset_ifs
+ * @property {number} reset_with_hits
+ * @property {number} deltas
+ * @property {number} priors
+ * @property {Set<number>} addresses
+ * @property {Set<string>} memlookups
+ * @property {number} mem_del
+ * @property {number} pauselock_alt_reset
+ * @property {Map<string, number>} source_modification
+ * @property {boolean} remember_recall
+ * @property {number} mixed_andor_chains
+ * @property {number} addhits_complex_or
+ * @property {boolean} start_reset_trigger
+ */
+
+/**
+ * @typedef {{ is_instant_submission: boolean, conditional_value: boolean }
+ *   & Record<LeaderboardTag, LogicStats>} LeaderboardStats
+ */
+
+/**
+ * @typedef {object} CodeNoteStats
+ * @property {Map<string, number>} size_counts
+ * @property {Map<string | null | undefined, number>} author_counts
+ * @property {number} notes_count
+ * @property {number} notes_used
+ * @property {number} notes_unused
+ */
+
+/**
+ * @typedef {object} RichPresenceStats
+ * @property {number} mem_length
+ * @property {Map<string, FormatType | null>} custom_macros
+ * @property {Map<string, LookupRange[]>} lookups
+ * @property {number} display_groups
+ * @property {number} cond_display
+ * @property {number} max_lookups
+ * @property {number} min_lookups
+ * @property {boolean} is_dynamic_rp
+ */
+
+/**
+ * @typedef {object} SetStats
+ * @property {number} achievement_count
+ * @property {number} leaderboard_count
+ * @property {Map<AssetState, number>} achievement_state
+ * @property {Map<string, Achievement[]>} achievement_type
+ * @property {number} total_points
+ * @property {number} avg_points
+ * @property {Set<ReqFlag>} all_flags
+ * @property {Set<string>} all_cmps
+ * @property {Set<MemSize>} all_sizes
+ * @property {Achievement[]} using_bit_ops
+ * @property {Achievement[]} using_alt_groups
+ * @property {Achievement[]} using_delta
+ * @property {Achievement[]} using_prior
+ * @property {Achievement[]} using_hitcounts
+ * @property {Achievement[]} using_checkpoint_hits
+ * @property {Achievement[]} using_pauselock
+ * @property {Achievement[]} using_pauselock_alt_reset
+ * @property {Achievement[]} using_remember_recall
+ * @property {Map<ReqFlag, Set<Achievement | Leaderboard>>} using_flag
+ * @property {Map<string, Leaderboard[]>} leaderboard_type
+ * @property {number} lb_instant_submission
+ * @property {number} lb_conditional_value
+ * @property {Map<number, string[]>} [missing_notes] Set only when the game has code notes.
+ */
+
+/**
+ * @param {Logic} logic
+ * @returns {LogicStats}
+ */
 export function generate_logic_stats(logic) {
   const stats = {};
   stats.mem_length = -1;
 
   // flattened version of the logic
-  const flat = [].concat(...logic.groups);
+  const flat = logic.groups.flat();
   const operands = new Set(logic.getOperands());
-  const comparisons = flat.filter((req) => req.isComparisonOperator()).map((req) => req.op);
+  const comparisons = flat.flatMap((req) => (req.isComparisonOperator() ? [req.op] : []));
 
   // number of groups (number of alt groups is this minus 1)
   stats.group_count = logic.groups.length;
@@ -30,8 +122,10 @@ export function generate_logic_stats(logic) {
   stats.unique_sizes_all = new Set(logic.getMemSizes());
 
   // list of all chained requirements
+  /** @type {Requirement[][]} */
   const chains = [];
   for (const g of logic.groups) {
+    /** @type {Requirement[]} */
     let curr_chain = [];
     for (const req of g) {
       curr_chain.push(req);
@@ -78,6 +172,7 @@ export function generate_logic_stats(logic) {
       [x.lhs.type, x.rhs.type].includes(ReqType.DELTA),
   ).length;
 
+  /** @type {Set<number>} */
   const groups_with_reset = new Set();
   for (const [gi, g] of logic.groups.entries()) {
     for (const req of g) {
@@ -112,8 +207,12 @@ export function generate_logic_stats(logic) {
     ["*", "/", "&", "^", "%", "+", "-"].map((x) => [x, 0]),
   ));
   for (const req of flat) {
-    if (smod.has(req.op)) {
-      smod.set(req.op, /** @type {number} */ (smod.get(req.op)) + 1);
+    if (req.op === null) {
+      continue;
+    }
+    const count = smod.get(req.op);
+    if (count !== undefined) {
+      smod.set(req.op, count + 1);
     }
   }
 
@@ -131,7 +230,10 @@ export function generate_logic_stats(logic) {
 
   // count of achievements with AddHits as a complex-OR
   stats.addhits_complex_or = chains.filter(
-    (ch) => ch.some((req) => req.flag === ReqFlag.ADDHITS) && ch.at(-1).hits === 1,
+    // A chain always holds at least one requirement.
+    (ch) =>
+      ch.some((req) => req.flag === ReqFlag.ADDHITS) &&
+      /** @type {Requirement} */ (ch.at(-1)).hits === 1,
   ).length;
 
   // does this use start-reset-trigger structure?
@@ -143,7 +245,12 @@ export function generate_logic_stats(logic) {
   return stats;
 }
 
+/**
+ * @param {Leaderboard} lb
+ * @returns {LeaderboardStats}
+ */
 export function generate_leaderboard_stats(lb) {
+  /** @type {Partial<LeaderboardStats>} */
   const stats = {};
 
   stats.is_instant_submission = lb.components["SUB"].groups.every((g) =>
@@ -159,19 +266,25 @@ export function generate_leaderboard_stats(lb) {
           g.some((req) => req.flag === ReqFlag.MEASURED || req.flag === ReqFlag.MEASUREDP),
       );
 
-  for (const block of ["START", "CANCEL", "SUBMIT", "VALUE"]) {
-    const tag = block.slice(0, 3);
+  for (const tag of Leaderboard.COMPONENT_TAGS) {
     stats[tag] = generate_logic_stats(lb.components[tag]);
   }
 
-  return stats;
+  // The loop above fills every component tag.
+  return /** @type {LeaderboardStats} */ (stats);
 }
 
+/**
+ * @param {Game} game
+ * @returns {CodeNoteStats}
+ */
 export function generate_code_note_stats(game) {
   const { notes } = game;
   const stats = {};
 
+  /** @type {Map<string, number>} */
   stats.size_counts = new Map();
+  /** @type {Map<string | null | undefined, number>} */
   stats.author_counts = new Map();
   for (const note of notes) {
     stats.author_counts.set(note.author, 1 + (stats.author_counts.get(note.author) ?? 0));
@@ -182,6 +295,7 @@ export function generate_code_note_stats(game) {
   }
 
   stats.notes_count = notes.length;
+  /** @type {{ asset: Achievement | Leaderboard | string, addrs: number[] }[]} */
   const asset_addresses = [
     ...game.set.getAchievements().map((e) => ({ asset: e, addrs: e.logic.getAddresses() })),
     ...game.set.getLeaderboards().map((e) => ({
@@ -218,6 +332,10 @@ export function generate_code_note_stats(game) {
   return stats;
 }
 
+/**
+ * @param {RichPresence} rp
+ * @returns {RichPresenceStats}
+ */
 export function generate_rich_presence_stats(rp) {
   const stats = {};
 
@@ -237,6 +355,10 @@ export function generate_rich_presence_stats(rp) {
   return stats;
 }
 
+/**
+ * @param {Game} game
+ * @returns {SetStats}
+ */
 export function generate_set_stats(game) {
   const { set } = game;
   const stats = {};
@@ -246,6 +368,7 @@ export function generate_set_stats(game) {
   const achievements = set.getAchievements();
   const leaderboards = set.getLeaderboards();
 
+  /** @type {LogicStats[]} */
   const all_logic_stats = [];
   for (const ach of achievements) {
     all_logic_stats.push(ach.feedback.stats);
@@ -277,9 +400,18 @@ export function generate_set_stats(game) {
   stats.avg_points = stats.achievement_count > 0 ? stats.total_points / stats.achievement_count : 0;
 
   // all components used across all achievements
-  stats.all_flags = all_logic_stats.reduce((a, e) => a.union(e.unique_flags), new Set());
-  stats.all_cmps = all_logic_stats.reduce((a, e) => a.union(e.unique_cmps), new Set());
-  stats.all_sizes = all_logic_stats.reduce((a, e) => a.union(e.unique_sizes), new Set());
+  stats.all_flags = all_logic_stats.reduce(
+    (a, e) => a.union(e.unique_flags),
+    /** @type {Set<ReqFlag>} */ (new Set()),
+  );
+  stats.all_cmps = all_logic_stats.reduce(
+    (a, e) => a.union(e.unique_cmps),
+    /** @type {Set<string>} */ (new Set()),
+  );
+  stats.all_sizes = all_logic_stats.reduce(
+    (a, e) => a.union(e.unique_sizes),
+    /** @type {Set<MemSize>} */ (new Set()),
+  );
 
   // number of achievements using bit operations, such as BitX and BitCount
   stats.using_bit_ops = achievements.filter(
@@ -313,21 +445,22 @@ export function generate_set_stats(game) {
     }
   }
   for (const lb of leaderboards) {
-    for (const block of ["STA", "CAN", "SUB", "VAL"]) {
-      for (const flag of lb.feedback.stats[block].unique_flags) {
+    for (const tag of Leaderboard.COMPONENT_TAGS) {
+      for (const flag of lb.feedback.stats[tag].unique_flags) {
         /** @type {Set<Achievement | Leaderboard>} */ (stats.using_flag.get(flag)).add(lb);
       }
     }
   }
 
   // count leaderboard types
-  const lbtype = (stats.leaderboard_type = new Map());
+  const lbtype = (stats.leaderboard_type = /** @type {Map<string, Leaderboard[]>} */ (new Map()));
   for (const lb of leaderboards) {
     const t = lb.getType();
-    if (!lbtype.has(t)) {
-      lbtype.set(t, []);
+    let list = lbtype.get(t);
+    if (!list) {
+      lbtype.set(t, (list = []));
     }
-    lbtype.get(t).push(lb);
+    list.push(lb);
   }
 
   // number of leaderboards using each feature
@@ -339,12 +472,18 @@ export function generate_set_stats(game) {
   ).length;
 
   if (game.notes.length > 0) {
+    /** @type {Map<number, string[]>} */
     const addrs = new Map();
+    /**
+     * @param {number} addr
+     * @param {string} val
+     */
     function _attach_source(addr, val) {
-      if (!addrs.has(addr)) {
-        addrs.set(addr, []);
+      let list = addrs.get(addr);
+      if (!list) {
+        addrs.set(addr, (list = []));
       }
-      addrs.get(addr).push(val);
+      list.push(val);
     }
 
     for (const ach of achievements) {
@@ -360,35 +499,20 @@ export function generate_set_stats(game) {
       }
     }
 
-    let displayMode = false,
-      clause = 0;
-    if (game.rp && game.rp.text) {
-      for (const line of game.rp.text.split(/\r\n|(?!\r\n)[\n-\r\u0085\u2028\u2029]/g)) {
-        if (line.toLowerCase().startsWith("Display:")) {
-          displayMode = true;
-        }
-        if (displayMode) {
-          for (const m of line.matchAll(/^(\?(.+)\?)?(.+)$/g)) {
-            clause++;
-            if (m[1] !== "")
-            // check the condition
-            {
-              for (const addr of Logic.fromString(m[2]).getAddresses()) {
-                _attach_source(addr, `🎮 Rich Presence Display Condition #${clause}`);
-              }
-            }
-            for (const m2 of m[3].matchAll(/@([ _a-z][ _a-z0-9]*)\((.+?)\)/gi)) {
-              for (const addr of Logic.fromString(m2[2]).getAddresses()) {
-                _attach_source(
-                  addr,
-                  `🎮 Rich Presence Display Lookup(${m2[1]}) in Clause #${clause}`,
-                );
-              }
-            }
-          }
+    game.rp?.display.forEach((display, i) => {
+      const clause = i + 1;
+      for (const addr of display.condition?.getAddresses() ?? []) {
+        _attach_source(addr, `🎮 Rich Presence Display Condition #${clause}`);
+      }
+      for (const lookup of display.lookups) {
+        for (const addr of lookup.calc.getAddresses()) {
+          _attach_source(
+            addr,
+            `🎮 Rich Presence Display Lookup(${lookup.name}) in Clause #${clause}`,
+          );
         }
       }
-    }
+    });
 
     stats.missing_notes = new Map(
       [...addrs.entries()].filter(([x, _]) => !game.notes.some((note) => note.contains(x))),

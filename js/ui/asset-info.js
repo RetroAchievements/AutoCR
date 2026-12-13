@@ -1,11 +1,14 @@
 /* oxlint-disable react/static-components */
-/** @import { CSSProperties } from "react" */
+/** @import { CSSProperties, ReactNode } from "react" */
+/** @import { Achievement, Leaderboard, LeaderboardTag } from "../achievements" */
+/** @import { Requirement } from "../logic" */
 import { useState, Fragment } from "react";
 import { LogicExplainer } from "../explainer";
 import { LogicTable, LogicStats } from "./logic-table";
 import { copy_to_clipboard, AssetFeedback, SetBadge, LinkedAchievementBadge } from "./shared";
 import { game } from "./state";
 
+/** @param {{ title?: string, children: ReactNode }} props */
 function CollapsibleExplainer({ title = "Logic Analysis", children }) {
   // Load state from localStorage, default to true if not set
   const [isOpen, setIsOpen] = useState(() => {
@@ -67,6 +70,7 @@ function CollapsibleExplainer({ title = "Logic Analysis", children }) {
   );
 }
 
+/** @param {{ ach: Achievement }} props */
 export function AchievementInfo({ ach }) {
   const feedback = ach.feedback;
   const feedback_targets = new Set(feedback.issues.flat().map((x) => x.target));
@@ -104,7 +108,7 @@ export function AchievementInfo({ ach }) {
       </div>
 
       <CollapsibleExplainer title={`Logic Analysis for: ${ach.title}`}>
-        <LogicExplanation asset={ach} groups={ach.logic.groups} showDecimal={!isHex} />
+        <LogicExplanation groups={ach.logic.groups} showDecimal={!isHex} />
       </CollapsibleExplainer>
 
       <div className="data-table">
@@ -125,6 +129,7 @@ export function AchievementInfo({ ach }) {
   );
 }
 
+/** @param {{ lb: Leaderboard }} props */
 export function LeaderboardInfo({ lb }) {
   const feedback = lb.feedback;
   const feedback_targets = new Set(feedback.issues.flat().map((x) => x.target));
@@ -143,7 +148,8 @@ export function LeaderboardInfo({ lb }) {
     /** @param {{ block: string }} props */
     // oxlint-disable-next-line unicorn/consistent-function-scoping
     function SectionStats({ block }) {
-      const tag = block.slice(0, 3);
+      // Every COMPONENTS entry starts with a LeaderboardTag.
+      const tag = /** @type {LeaderboardTag} */ (block.slice(0, 3));
       return (
         <Fragment>
           <h2>{block}</h2>
@@ -191,32 +197,16 @@ export function LeaderboardInfo({ lb }) {
 
       <CollapsibleExplainer title={`Logic Analysis for: ${lb.title}`}>
         <h3>Start Conditions</h3>
-        <LogicExplanation
-          asset={{ title: "Start Conditions" }}
-          groups={lb.components["STA"].groups}
-          showDecimal={!isHex}
-        />
+        <LogicExplanation groups={lb.components["STA"].groups} showDecimal={!isHex} />
 
         <h3>Cancel Conditions</h3>
-        <LogicExplanation
-          asset={{ title: "Cancel Conditions" }}
-          groups={lb.components["CAN"].groups}
-          showDecimal={!isHex}
-        />
+        <LogicExplanation groups={lb.components["CAN"].groups} showDecimal={!isHex} />
 
         <h3>Submit Conditions</h3>
-        <LogicExplanation
-          asset={{ title: "Submit Conditions" }}
-          groups={lb.components["SUB"].groups}
-          showDecimal={!isHex}
-        />
+        <LogicExplanation groups={lb.components["SUB"].groups} showDecimal={!isHex} />
 
         <h3>Value Logic</h3>
-        <LogicExplanation
-          asset={{ title: "Value Logic" }}
-          groups={lb.components["VAL"].groups}
-          showDecimal={!isHex}
-        />
+        <LogicExplanation groups={lb.components["VAL"].groups} showDecimal={!isHex} />
       </CollapsibleExplainer>
 
       <div className="data-table">
@@ -252,6 +242,7 @@ export function LeaderboardInfo({ lb }) {
 }
 
 // Helper to wrap specific phrases in colored spans
+/** @param {string} text */
 const highlightKeywords = (text) => {
   if (!text) {
     return null;
@@ -353,10 +344,10 @@ const highlightKeywords = (text) => {
   });
 };
 
-function LogicExplanation({ asset, groups, showDecimal = true }) {
+/** @param {{ groups: Requirement[][], showDecimal?: boolean }} props */
+function LogicExplanation({ groups, showDecimal = true }) {
   try {
     const { mainText, detailedInfo } = LogicExplainer.explainAsset(
-      asset,
       groups,
       game.notes,
       null,
@@ -364,6 +355,11 @@ function LogicExplanation({ asset, groups, showDecimal = true }) {
     );
 
     // Recursive parser to handle nested [[EXPAND]] tokens
+    /**
+     * @param {string} text
+     * @param {string} uniqueKeyPrefix
+     * @returns {ReactNode}
+     */
     const parseContentRecursively = (text, uniqueKeyPrefix) => {
       if (!text) {
         return null;
@@ -403,6 +399,7 @@ function LogicExplanation({ asset, groups, showDecimal = true }) {
       const lines = mainText.split("\n");
       const elements = [];
 
+      /** @type {ReactNode[]} */
       let listBuffer = [];
 
       const flushList = () => {

@@ -1,4 +1,6 @@
 import { RichPresence } from "./achievements";
+/** @import { Achievement, Leaderboard } from "./achievements" */
+/** @import { Game } from "./game" */
 import { CODE_NOTE_TESTS, CodeNoteFeedback } from "./checks/code-notes";
 import { FeedbackSeverity } from "./checks/issue";
 /** @import { Issue } from "./checks/issue" */
@@ -35,6 +37,7 @@ export class IssueGroup extends Array {
     this.label = label;
   }
 
+  /** @param {Issue} x */
   add(x) {
     return this.push(x);
   }
@@ -50,6 +53,13 @@ export class IssueGroup extends Array {
     return res;
   }
 
+  /**
+   * @template T
+   * @param {string} label
+   * @param {((param: T, game: Game) => Iterable<Issue>)[]} tests
+   * @param {T} param
+   * @param {Game} game
+   */
   static fromTests(label, tests, param, game) {
     const res = new IssueGroup(label);
     for (const test of tests) {
@@ -61,11 +71,16 @@ export class IssueGroup extends Array {
   }
 }
 
+/** @template [S=unknown] */
 export class Assessment {
   /** @type {IssueGroup[]} */
   issues = [];
-  stats = {};
-  constructor() {}
+  /** @type {S} */
+  stats;
+  /** @param {S} stats */
+  constructor(stats) {
+    this.stats = stats;
+  }
 
   #allissues() {
     return this.issues.flat();
@@ -78,6 +93,10 @@ export class Assessment {
   }
 }
 
+/**
+ * @param {Leaderboard} lb
+ * @param {Game} game
+ */
 function get_leaderboard_issues(lb, game) {
   const res = new IssueGroup("Logic & Design");
   for (const [tag, tests] of Object.entries(LEADERBOARD_TESTS)) {
@@ -90,10 +109,12 @@ function get_leaderboard_issues(lb, game) {
   return res;
 }
 
+/**
+ * @param {Achievement} ach
+ * @param {Game} game
+ */
 export function assess_achievement(ach, game) {
-  const res = new Assessment();
-
-  res.stats = generate_logic_stats(ach.logic);
+  const res = new Assessment(generate_logic_stats(ach.logic));
 
   res.issues.push(
     IssueGroup.fromTests("Logic & Design", LOGIC_TESTS, ach.logic, game),
@@ -104,10 +125,12 @@ export function assess_achievement(ach, game) {
   return (ach.feedback = res);
 }
 
+/**
+ * @param {Leaderboard} lb
+ * @param {Game} game
+ */
 export function assess_leaderboard(lb, game) {
-  const res = new Assessment();
-
-  res.stats = generate_leaderboard_stats(lb);
+  const res = new Assessment(generate_leaderboard_stats(lb));
 
   res.issues.push(
     get_leaderboard_issues(lb, game),
@@ -118,21 +141,20 @@ export function assess_leaderboard(lb, game) {
   return (lb.feedback = res);
 }
 
+/** @param {Game} game */
 function assess_code_notes(game) {
-  const res = new Assessment();
-
-  res.stats = generate_code_note_stats(game);
+  const res = new Assessment(generate_code_note_stats(game));
 
   res.issues.push(IssueGroup.fromTests("Code Notes", CODE_NOTE_TESTS, game.notes, game));
 
   game.notes.feedback = res;
 }
 
+/** @param {Game} game */
 function assess_rich_presence(game) {
-  const res = new Assessment();
   const rp = game.rp ?? new RichPresence(); // use a placeholder when the game has no RP
 
-  res.stats = generate_rich_presence_stats(rp);
+  const res = new Assessment(generate_rich_presence_stats(rp));
 
   res.issues.push(IssueGroup.fromTests("Logic & Design", RICH_PRESENCE_TESTS, rp, game));
 
@@ -140,16 +162,16 @@ function assess_rich_presence(game) {
   rp.feedback = res;
 }
 
+/** @param {Game} game */
 function assess_set(game) {
-  const res = new Assessment();
-
-  res.stats = generate_set_stats(game);
+  const res = new Assessment(generate_set_stats(game));
 
   res.issues.push(IssueGroup.fromTests("Set Design", SET_TESTS, game.set, game));
 
   game.set.feedback = res;
 }
 
+/** @param {Game} game */
 export function assess_game(game) {
   assess_code_notes(game);
   for (const ach of game.set.getAchievements()) {

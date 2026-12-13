@@ -1,5 +1,7 @@
 import { NoteKind } from "./note-kind";
+/** @import { ChainPart, CodeNote, NoteMatch, NoteNode } from "./achievements" */
 
+/** @param {number} addr */
 export function toDisplayHex(addr) {
   return "0x" + addr.toString(16).padStart(8, "0");
 }
@@ -45,6 +47,7 @@ export const ReqFlag = Object.freeze({
 });
 /** @typedef {(typeof ReqFlag)[keyof typeof ReqFlag]} ReqFlag */
 
+/** @type {Set<ReqFlag | null>} */
 export const PAUSERESET = new Set([ReqFlag.RESETIF, ReqFlag.RESETNEXTIF, ReqFlag.PAUSEIF]);
 
 export const MemSize = Object.freeze({
@@ -105,6 +108,7 @@ export const FormatType = Object.freeze({
   ASCIICHAR: { name: "ASCIIChar", type: "ASCIICHAR", category: "value" },
   UNICODECHAR: { name: "UnicodeChar", type: "UNICODECHAR", category: "value" },
 });
+/** @typedef {(typeof FormatType)[keyof typeof FormatType]} FormatType */
 
 export const ReqTypeMap = Object.fromEntries(
   Object.entries(ReqType).map(([k, v]) => [v.prefix, v]),
@@ -153,6 +157,11 @@ const MemSizeWidth = Math.max(...Object.values(MemSize).map((x) => x.name.length
 
 // oxlint-disable-next-line no-unused-vars
 class LogicParseError extends Error {
+  /**
+   * @param {string} type
+   * @param {string} mem
+   * @param {unknown} from
+   */
   constructor(type, mem, from) {
     super(`Failed to parse ${type}: ${mem}`);
     this.name = "LogicParseError";
@@ -173,9 +182,16 @@ export class ReqOperand {
     this.size = size;
   }
 
+  /** @returns {this is ReqOperand & { value: number, size: MemSize }} */
+  isMemory() {
+    return Boolean(this.type.addr);
+  }
+
+  /** @param {string} def */
   static fromString(def) {
     try {
-      const match = def.match(OPERAND_RE);
+      // A failed match throws on the next line, and the catch block logs the error.
+      const match = /** @type {RegExpMatchArray} */ (def.match(OPERAND_RE));
       // address for memory read
       if (match[1]) {
         return new ReqOperand({
@@ -213,6 +229,10 @@ export class ReqOperand {
     }
   }
 
+  /**
+   * @param {ReqOperand | null | undefined} a
+   * @param {ReqOperand | null | undefined} b
+   */
   static sameValue(a, b) {
     if (a == null || b == null) {
       return a == null && b == null;
@@ -222,23 +242,30 @@ export class ReqOperand {
     }
     return a.size === b.size && a.value === b.value;
   }
+  /**
+   * @param {ReqOperand | null | undefined} a
+   * @param {ReqOperand | null | undefined} b
+   */
   static equals(a, b) {
-    return ReqOperand.sameValue(a, b) && a.type === b.type;
+    // sameValue returns true for two null operands. Callers must pass at least one operand.
+    return (
+      ReqOperand.sameValue(a, b) &&
+      /** @type {ReqOperand} */ (a).type === /** @type {ReqOperand} */ (b).type
+    );
   }
 
   maxValue() {
     if (this.type === ReqType.RECALL) {
       return Number.POSITIVE_INFINITY;
     }
-    if (this.type && !this.type.addr) {
+    if (!this.isMemory()) {
       return Number(this.value);
     }
-    // Only memory operands get here, and they always have a size.
-    return /** @type {MemSize} */ (this.size).maxvalue;
+    return this.size.maxvalue;
   }
 
   toValueString() {
-    return this.type && this.type.addr ? toDisplayHex(this.value) : "" + this.value;
+    return this.isMemory() ? toDisplayHex(this.value) : "" + this.value;
   }
   toString() {
     return this.type === ReqType.RECALL ? this.type.prefix : this.toValueString();
@@ -258,6 +285,9 @@ export class ReqOperand {
     );
   }
 }
+
+/** @type {Set<string | null>} */
+const COMPARISON_OPS = new Set(["=", "!=", ">", ">=", "<", "<="]);
 
 /** @type {Map<string | null, string>} */
 const CMP_NEGATE = new Map([
@@ -344,8 +374,9 @@ export class Requirement {
     ); // values cant be equal
   }
 
+  /** @returns {this is Requirement & { op: string, rhs: ReqOperand }} */
   isComparisonOperator() {
-    return this.op !== null && ["=", "!=", ">", ">=", "<", "<="].includes(this.op);
+    return COMPARISON_OPS.has(this.op);
   }
   negateComparison() {
     if (this.isComparisonOperator()) {
@@ -358,20 +389,20 @@ export class Requirement {
 
   // An operand that does not parse stays undefined. The rest of the code assumes that every
   // operand parsed.
+  /** @param {string} def */
   static fromString(def) {
     const req = new Requirement({});
     try {
-      const match = def.match(REQ_RE);
+      // A failed match throws on the next line, and the catch block logs the error.
+      const match = /** @type {RegExpMatchArray} */ (def.match(REQ_RE));
       req.lhs = /** @type {ReqOperand} */ (ReqOperand.fromString(match[2]));
       if (match[1]) {
         req.flag = ReqFlagMap[match[1]];
       }
 
       if (match[3]) {
-        req.op = match[3];
-        if (req.flag && req.flag.scalable && req.isComparisonOperator()) {
-          req.op = null;
-        } else {
+        if (!(req.flag && req.flag.scalable && COMPARISON_OPS.has(match[3]))) {
+          req.op = match[3];
           req.rhs = /** @type {ReqOperand} */ (ReqOperand.fromString(match[4]));
         }
       }
@@ -392,6 +423,11 @@ export class Requirement {
       (this.op ? ` ${this.op} ${/** @type {ReqOperand} */ (this.rhs).toAnnotatedString()}` : "")
     );
   }
+  /**
+   * @param {number} [wReqType]
+   * @param {number} [wMemSize]
+   * @param {number} [wValue]
+   */
   toMarkdown(wReqType, wMemSize, wValue) {
     const flag = this.flag ? this.flag.name : "";
     let res = flag.padEnd(ReqFlagWidth + 1, " ");
@@ -408,6 +444,7 @@ export class Requirement {
 }
 
 export class Logic {
+  /** @type {Requirement[][]} */
   groups = [];
   /** @type {string | null} Null until fromString parses a string def. */
   mem = null;
@@ -442,28 +479,27 @@ export class Logic {
 
   getOperands() {
     return this.groups
-      .reduce((ia, ie) => ia.concat(ie.reduce((ja, je) => ja.concat(je.lhs, je.rhs), [])), [])
-      .filter(Boolean);
+      .flat()
+      .flatMap((r) => [r.lhs, r.rhs])
+      .filter((o) => o != null);
   }
 
   getAddresses() {
-    return this.groups
-      .reduce(
-        (ia, ie) =>
-          ia.concat(
-            ie.reduce((ja, je, i, a) => {
-              const p = i === 0 ? null : a[i - 1].flag;
-              return ja.concat({ opd: je.lhs, pre: p }, { opd: je.rhs, pre: p });
-            }, []),
+    return (
+      this.groups
+        // remove everything following an AddAddress
+        .flatMap((g) =>
+          g.flatMap((r, i) =>
+            i > 0 && g[i - 1].flag === ReqFlag.ADDADDRESS ? [] : [r.lhs, r.rhs],
           ),
-        [],
-      )
-      .filter(({ pre }) => pre !== ReqFlag.ADDADDRESS) // remove everything following an AddAddress
-      .filter(({ opd }) => opd && opd.type && opd.type.addr) // keep only address reads
-      .map(({ opd }) => opd.value);
+        )
+        // keep only address reads
+        .flatMap((opd) => (opd != null && opd.isMemory() ? [opd.value] : []))
+    );
   }
 
   getMemoryLookups() {
+    /** @type {Set<string>} */
     const virt = new Set();
     for (const g of this.groups) {
       let prefix = "";
@@ -492,10 +528,13 @@ export class Logic {
   getMemSizes() {
     return this.getOperands()
       .map((x) => x.size)
-      .filter(Boolean);
+      .filter((s) => s != null);
   }
   getFlags() {
-    return this.groups.reduce((ia, ie) => ia.concat(ie.map((x) => x.flag)), []).filter(Boolean);
+    return this.groups
+      .flat()
+      .map((x) => x.flag)
+      .filter((f) => f != null);
   }
 
   toMarkdown() {
@@ -525,6 +564,7 @@ export class Logic {
 
 // Port of LogicFormatter.cs and ConditionFormatter.cs.
 class LogicFormatter {
+  /** @param {number | string | null | undefined} address */
   static normalizeAddress(address) {
     if (address === null || address === undefined) {
       return "";
@@ -542,6 +582,7 @@ class LogicFormatter {
   }
 }
 
+/** @param {number | string | null} s */
 function parseHex(s) {
   if (typeof s === "number") {
     return s;
@@ -563,8 +604,16 @@ function parseHex(s) {
 // Group 1: Hexadecimal target address in the existing 'refer to $0x...' convention.
 const NOTE_REDIRECT = /refer to \$0x([0-9a-fA-F]+)/i;
 
+// Code notes by address: a CodeNoteSet, a Map, or a plain array of notes.
+/** @typedef {{ get(address: number): CodeNote | null | undefined } | (CodeNote[] & { get?: undefined })} NotesLookup */
+/** @typedef {{ start: number, end: number, node: NoteNode }} NoteRange */
+
 export class ConditionFormatter {
   // Helper to resolve "refer to $0x..." redirects
+  /**
+   * @param {NotesLookup} notesLookup
+   * @param {number} addrVal
+   */
   static getEffectiveNote(notesLookup, addrVal, followRedirects = true) {
     // Safety check for notesLookup type
     let note = null;
@@ -575,14 +624,20 @@ export class ConditionFormatter {
       note = notesLookup.find((n) => (n.contains && n.contains(addrVal)) || n.addr === addrVal);
     }
 
-    return followRedirects ? ConditionFormatter.followNoteRedirects(notesLookup, note) : note;
+    return followRedirects && note
+      ? ConditionFormatter.followNoteRedirects(notesLookup, note)
+      : note;
   }
 
   // Follows redirects from an already located note without repeating its address lookup.
+  /**
+   * @param {NotesLookup} notesLookup
+   * @param {CodeNote} note
+   */
   static followNoteRedirects(notesLookup, note) {
     let redirects = 0;
 
-    while (note && redirects < 5) {
+    while (redirects < 5) {
       const text = note.note || "";
       const match = text.match(NOTE_REDIRECT);
 
@@ -610,6 +665,11 @@ export class ConditionFormatter {
   }
 
   // Resolves a direct address or pointer chain to a field, following note redirects.
+  /**
+   * @param {NotesLookup} notesLookup
+   * @param {number} address
+   * @param {ChainPart[]} [chainInfo]
+   */
   static resolveNote(notesLookup, address, chainInfo = []) {
     const base = chainInfo.find((part) => part.type === "base");
     if (chainInfo.length && !base) {
@@ -631,6 +691,7 @@ export class ConditionFormatter {
   }
 
   // Builds a field label, including any byte offset within the field.
+  /** @param {NoteMatch} match */
   static fieldAlias(match) {
     let name = match.node.description.replaceAll(/\[.*?\]/g, "").trim();
     if (match.offset > 0) {
@@ -643,6 +704,10 @@ export class ConditionFormatter {
   }
 
   // Helper: Parse specific value from text (Updated for Floats)
+  /**
+   * @param {string} text
+   * @param {number} targetVal
+   */
   static parseValueFromText(text, targetVal) {
     if (!text) {
       return null;
@@ -687,6 +752,10 @@ export class ConditionFormatter {
   }
 
   // Helper: Parse Bit label
+  /**
+   * @param {string} text
+   * @param {number} bitIndex
+   */
   static parseBitLabelFromText(text, bitIndex) {
     if (!text) {
       return null;
@@ -705,6 +774,13 @@ export class ConditionFormatter {
   }
 
   // Resolve Enum OR Bit Values
+  /**
+   * @param {number} value
+   * @param {number | null | undefined} contextAddr
+   * @param {MemSize | null | undefined} contextSize
+   * @param {NotesLookup} notesLookup
+   * @param {ChainPart[]} [chainInfo]
+   */
   static resolveEnum(value, contextAddr, contextSize, notesLookup, chainInfo = []) {
     if (contextAddr === null || contextAddr === undefined) {
       return null;
@@ -719,7 +795,8 @@ export class ConditionFormatter {
 
     // 4. BITFIELD LOGIC
     if (contextSize && contextSize.name && contextSize.name.startsWith("Bit")) {
-      const bitChar = contextSize.name.at(-1);
+      // The name starts with "Bit" and always has a last character.
+      const bitChar = /** @type {string} */ (contextSize.name.at(-1));
       const bitIndex = Number.parseInt(bitChar, 10);
 
       if (!Number.isNaN(bitIndex)) {
@@ -754,6 +831,13 @@ export class ConditionFormatter {
     return null;
   }
 
+  /**
+   * @param {number | string} address
+   * @param {Requirement[] | null} group
+   * @param {number} rowIndex
+   * @param {NotesLookup} notesLookup
+   * @param {NoteRange[] | null} [rangeCache]
+   */
   static resolveAlias(address, group, rowIndex, notesLookup, rangeCache) {
     const targetVal = parseHex(address);
     if (targetVal === -1) {
@@ -763,6 +847,7 @@ export class ConditionFormatter {
     const conditions = group;
 
     if (conditions && rowIndex > 0 && rowIndex < conditions.length) {
+      /** @type {{ isMem: number, value: number | null }[]} */
       const chainStack = [];
       let scan = rowIndex - 1;
       while (scan >= 0) {
@@ -801,9 +886,12 @@ export class ConditionFormatter {
       if (baseNode) {
         const baseAddrNum = parseHex(LogicFormatter.normalizeAddress(baseNode.value));
 
+        /** @type {ChainPart[]} */
         const chain = [
           { type: "base", value: baseAddrNum },
-          ...chainStack.map((part) => ({ type: "offset", value: parseHex(part.value) })),
+          ...chainStack.map(
+            /** @returns {ChainPart} */ (part) => ({ type: "offset", value: parseHex(part.value) }),
+          ),
         ];
         const match = ConditionFormatter.resolveNote(notesLookup, targetVal, chain);
         if (match) {

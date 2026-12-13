@@ -1,7 +1,15 @@
 import { PAUSERESET, ReqFlag, ReqType, ReqAddrType, ReqOperand } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
 import { LOGIC_NOTE_TESTS } from "./logic-notes";
+/** @import { Logic, Requirement } from "../logic" */
 /** @import { FeedbackRule } from "./issue" */
+
+/** @type {Set<ReqType>} */
+const STALE_TYPES = new Set([ReqType.DELTA, ReqType.PRIOR]);
+/** @type {Set<ReqFlag | null>} */
+const HITS_FLAGS = new Set([ReqFlag.ADDHITS, ReqFlag.SUBHITS]);
+/** @type {Set<ReqFlag | null>} */
+const MEASURED_FLAGS = new Set([ReqFlag.MEASURED, ReqFlag.MEASUREDP]);
 
 /** @satisfies {Readonly<Record<string, FeedbackRule>>} */
 export const LogicFeedback = Object.freeze({
@@ -156,6 +164,7 @@ export const LogicFeedback = Object.freeze({
   },
 });
 
+/** @param {Requirement} req */
 function invert_req(req) {
   const copy = req.clone();
   if (copy.flag === ReqFlag.ANDNEXT) {
@@ -167,6 +176,10 @@ function invert_req(req) {
   return copy;
 }
 
+/**
+ * @param {Requirement[]} group
+ * @param {number} ri
+ */
 function invert_chain(group, ri) {
   const target = invert_req(group[ri]);
   target.flag = null;
@@ -182,6 +195,7 @@ function invert_chain(group, ri) {
   return res;
 }
 
+/** @param {Logic} logic */
 function* check_deltas(logic) {
   const DELTA_FEEDBACK = (
     <ul>
@@ -326,13 +340,14 @@ function* check_deltas(logic) {
   yield new Issue(LogicFeedback.IMPROPER_DELTA, null, DELTA_FEEDBACK);
 }
 
+/** @param {Logic} logic */
 function* check_valid_offsets(logic) {
   for (const g of logic.groups) {
     let isOffset = false;
     for (const req of g) {
       if (isOffset) {
         for (const op of [req.lhs, req.rhs]) {
-          if (op && op.type.addr && op.value >= 0x80000000) {
+          if (op && op.isMemory() && op.value >= 0x80000000) {
             yield new Issue(LogicFeedback.NEGATIVE_OFFSET, req);
           }
         }
@@ -342,12 +357,16 @@ function* check_valid_offsets(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_priors(logic) {
   for (const g of logic.groups) {
     for (const a of g) {
       if (ReqOperand.sameValue(a.lhs, a.rhs) && a.op === "!=") {
         const _a = a.canonicalize();
-        if (_a.lhs.type.addr === ReqAddrType.CURRENT && _a.rhs.type === ReqType.PRIOR) {
+        if (
+          _a.lhs.type.addr === ReqAddrType.CURRENT &&
+          /** @type {ReqOperand} */ (_a.rhs).type === ReqType.PRIOR
+        ) {
           yield new Issue(
             LogicFeedback.BAD_PRIOR,
             a,
@@ -368,11 +387,19 @@ function* check_priors(logic) {
 
     for (const [ai, a] of g.entries()) {
       const _a = a.canonicalize();
-      if (_a.op === "!=" && _a.lhs.type === ReqType.PRIOR && !_a.rhs.type.addr) {
+      if (
+        _a.op === "!=" &&
+        _a.lhs.type === ReqType.PRIOR &&
+        !(/** @type {ReqOperand} */ (_a.rhs).type.addr)
+      ) {
         for (const [bi, b] of g.entries()) {
           if (ai !== bi) {
             const _b = b.canonicalize();
-            if (_b.op === "=" && _b.lhs.type.addr === ReqAddrType.CURRENT && !_b.rhs.type.addr) {
+            if (
+              _b.op === "=" &&
+              _b.lhs.type.addr === ReqAddrType.CURRENT &&
+              !(/** @type {ReqOperand} */ (_b.rhs).type.addr)
+            ) {
               if (ReqOperand.equals(_a.rhs, _b.rhs) && ReqOperand.sameValue(_a.lhs, _b.lhs)) {
                 yield new Issue(
                   LogicFeedback.BAD_PRIOR,
@@ -397,6 +424,7 @@ function* check_priors(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_bad_chains(logic) {
   for (const g of logic.groups) {
     const last = g.at(-1);
@@ -406,20 +434,19 @@ function* check_bad_chains(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_stale_addaddress(logic) {
   for (const g of logic.groups) {
     for (const req of g) {
       // using AddAddress with Delta/Prior is dangerous
-      if (
-        req.flag === ReqFlag.ADDADDRESS &&
-        [ReqType.DELTA, ReqType.PRIOR].includes(req.lhs.type)
-      ) {
+      if (req.flag === ReqFlag.ADDADDRESS && STALE_TYPES.has(req.lhs.type)) {
         yield new Issue(LogicFeedback.STALE_ADDADDRESS, req);
       }
     }
   }
 }
 
+/** @param {Logic} logic */
 function* check_oca(logic) {
   if (!logic.value && logic.getMemoryLookups().size <= 1) {
     yield new Issue(
@@ -439,6 +466,7 @@ function* check_oca(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_pauselocks(logic) {
   const groups_with_reset = new Set();
   for (const [gi, g] of logic.groups.entries()) {
@@ -471,6 +499,7 @@ function* check_pauselocks(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_uncleared_hits(logic) {
   // value groups don't require resets
   if (logic.value) {
@@ -509,6 +538,7 @@ function* check_uncleared_hits(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_uuo_andnext(logic) {
   for (const g of logic.groups) {
     let andnext_chain = [],
@@ -545,6 +575,7 @@ function* check_uuo_andnext(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_uuo_pause(logic) {
   let has_hits = false;
   hitloop: for (const g of logic.groups) {
@@ -583,6 +614,7 @@ function* check_uuo_pause(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_uuo_reset(logic) {
   let has_hits = false;
   hitloop: for (const g of logic.groups) {
@@ -620,6 +652,7 @@ function* check_uuo_reset(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_reset_with_hits(logic) {
   for (const g of logic.groups) {
     let has_addhits = false;
@@ -637,6 +670,7 @@ function* check_reset_with_hits(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_uuo_resetnextif(logic) {
   for (const g of logic.groups) {
     for (const [ri, req] of g.entries()) {
@@ -653,12 +687,12 @@ function* check_uuo_resetnextif(logic) {
           }
 
           // ResetNextIf with any Add/SubHits should always be valid
-          if ([ReqFlag.ADDHITS, ReqFlag.SUBHITS].includes(g[i].flag)) {
+          if (HITS_FLAGS.has(g[i].flag)) {
             break;
           }
 
           // ResetNextIf with a measured should be fine in a value
-          if (logic.value && [ReqFlag.MEASURED, ReqFlag.MEASUREDP].includes(g[i].flag)) {
+          if (logic.value && MEASURED_FLAGS.has(g[i].flag)) {
             break;
           }
 
@@ -677,6 +711,7 @@ function* check_uuo_resetnextif(logic) {
   }
 }
 
+/** @param {Logic} logic */
 function* check_uuo_addhits(logic) {
   for (const g of logic.groups) {
     let has_addhits = false;

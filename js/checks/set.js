@@ -1,4 +1,5 @@
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { Achievement, AchievementSet, Leaderboard } from "../achievements" */
 /** @import { FeedbackRule } from "./issue" */
 
 /** @satisfies {Readonly<Record<string, FeedbackRule>>} */
@@ -46,6 +47,7 @@ export const SetFeedback = Object.freeze({
   },
 });
 
+/** @param {AchievementSet} set */
 function* check_progression_typing(set) {
   // reflect an issue if achievement typing hasn't been added
   if (
@@ -58,17 +60,28 @@ function* check_progression_typing(set) {
   }
 }
 
-function* check_duplicate_text(set) {
-  let groups;
-
-  // compare achievement titles
-  groups = new Map();
-  for (const asset of set.getAchievements()) {
-    if (!groups.has(asset.title)) {
-      groups.set(asset.title, []);
+/**
+ * @param {(Achievement | Leaderboard)[]} assets
+ * @param {(asset: Achievement | Leaderboard) => string} key
+ */
+function group_assets(assets, key) {
+  /** @type {Map<string, (Achievement | Leaderboard)[]>} */
+  const groups = new Map();
+  for (const asset of assets) {
+    const k = key(asset);
+    let list = groups.get(k);
+    if (!list) {
+      groups.set(k, (list = []));
     }
-    groups.get(asset.title).push(asset);
+    list.push(asset);
   }
+  return groups;
+}
+
+/** @param {AchievementSet} set */
+function* check_duplicate_text(set) {
+  // compare achievement titles
+  let groups = group_assets(set.getAchievements(), (asset) => asset.title);
 
   for (const [title, group] of groups.entries()) {
     if (group.length > 1) {
@@ -85,13 +98,7 @@ function* check_duplicate_text(set) {
   }
 
   // compare achievement descriptions
-  groups = new Map();
-  for (const asset of set.getAchievements()) {
-    if (!groups.has(asset.desc)) {
-      groups.set(asset.desc, []);
-    }
-    groups.get(asset.desc).push(asset);
-  }
+  groups = group_assets(set.getAchievements(), (asset) => asset.desc);
 
   for (const group of groups.values()) {
     if (group.length > 1) {
@@ -111,13 +118,7 @@ function* check_duplicate_text(set) {
   }
 
   // compare achievement titles
-  groups = new Map();
-  for (const asset of set.getLeaderboards()) {
-    if (!groups.has(asset.title)) {
-      groups.set(asset.title, []);
-    }
-    groups.get(asset.title).push(asset);
-  }
+  groups = group_assets(set.getLeaderboards(), (asset) => asset.title);
 
   for (const [title, group] of groups.entries()) {
     if (group.length > 1) {

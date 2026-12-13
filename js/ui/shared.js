@@ -7,6 +7,7 @@ import { game } from "./state";
 /** @import { Issue } from "../checks/issue" */
 /** @import { IssueGroup } from "../feedback" */
 
+/** @param {string} text */
 export async function copy_to_clipboard(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -34,6 +35,7 @@ export function ConsoleIcon({ console = null }) {
   );
 }
 
+/** @param {{ list: string[], sorted?: boolean }} props */
 export function KeywordList({ list, sorted = true }) {
   list = [...list];
   if (list.length === 0) {
@@ -72,7 +74,7 @@ function IssueList({ issues = [] }) {
                     ? `asset-${issue.target}`
                     : issue.target?.toRefString();
                 if (ctarget) {
-                  scrollTo(document.getElementById(ctarget));
+                  scrollTo(/** @type {HTMLElement} */ (document.getElementById(ctarget)));
                 }
               }}
             >
@@ -137,6 +139,7 @@ export function SetBadge({ href = null }) {
   );
 }
 
+/** @param {{ ach: Achievement | null | undefined, className?: string }} props */
 function AchievementBadge({ ach, className = "" }) {
   if (ach == null) {
     return null;
@@ -149,6 +152,7 @@ function AchievementBadge({ ach, className = "" }) {
   );
 }
 
+/** @param {{ ach: Achievement, className?: string }} props */
 export function LinkedAchievementBadge({ ach, className = "" }) {
   return (
     <a href={`https://retroachievements.org/achievement/${ach.id}`}>
@@ -157,6 +161,7 @@ export function LinkedAchievementBadge({ ach, className = "" }) {
   );
 }
 
+/** @param {{ asset: Achievement | Leaderboard, warn: boolean }} props */
 export function AssetCard({ asset, warn }) {
   /** @type {ReactNode} */
   let body = null;

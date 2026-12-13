@@ -8,6 +8,7 @@ import { RichPresenceOverview } from "./rich-presence";
 import { AchievementSetOverview } from "./set-overview";
 import { game } from "./state";
 import { GlobalTooltip } from "./tooltip";
+/** @import { MouseEvent as ReactMouseEvent, ReactNode } from "react" */
 
 const container = createRoot(
   /** @type {HTMLElement} */ (document.getElementById("info-container")),
@@ -16,6 +17,7 @@ const container = createRoot(
 // CSS class for each FeedbackSeverity value, in order.
 const SEVERITY_TO_CLASS = ["pass", "info", "warn", "fail", "fail"];
 
+/** @param {HTMLElement} tab */
 function selectTab(tab) {
   const ASSETLIST = /** @type {HTMLElement} */ (document.getElementById("asset-list"));
   for (const x of ASSETLIST.getElementsByClassName("selected")) {
@@ -27,6 +29,10 @@ function selectTab(tab) {
   /** @type {HTMLElement} */ (document.getElementById("asset-info")).scrollTop = 0;
 }
 
+/**
+ * @param {ReactMouseEvent<HTMLTableRowElement>} e
+ * @param {ReactNode} node
+ */
 function show_overview(e, node) {
   container.render(
     <Fragment>

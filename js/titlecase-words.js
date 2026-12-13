@@ -1,8 +1,18 @@
 // Word tables for titlecase.js, see https://titlecaseconverter.com/words-to-capitalize/
 // Each word group is listed once below; the sets titlecase.js asks about are built from them further down.
 
+// A set of words whose has() also takes null, the neighbor of the first or last word.
+/** @typedef {Set<string> & ReadonlySet<string | null>} WordSet */
+
+/** @param {string} list @returns {WordSet} */
 const words = (list) => new Set(list.trim().split(/\s+/));
+/** @param {...Iterable<string>} groups @returns {WordSet} */
 const union = (...groups) => new Set(groups.flatMap((group) => [...group]));
+/**
+ * @param {Iterable<string>} group
+ * @param {...string} excluded
+ * @returns {WordSet}
+ */
 const without = (group, ...excluded) => new Set([...group].filter((w) => !excluded.includes(w)));
 
 // --- Word groups ---
@@ -199,5 +209,5 @@ export const IRREGULAR_VERBS = new Map(
   trod:tread leapt:leap shone:shine sewn:sew mown:mow sawn:saw hewn:hew shorn:shear slain:slay slew:slay
   wrung:wring overcame:overcome undid:undo undone:undo withdrew:withdraw
 `),
-  ].map((pair) => pair.split(":")),
+  ].map((pair) => /** @type {[string, string]} */ (pair.split(":"))),
 );

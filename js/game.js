@@ -1,4 +1,7 @@
 import { AchievementSet, CodeNote, CodeNoteSet, RichPresence } from "./achievements";
+/** @import { AchievementSetJSON, CodeNoteJSON } from "./achievements" */
+
+/** @typedef {{ game: AchievementSetJSON & { GameId: number }, notes: CodeNoteJSON[] }} ServerPackJSON */
 
 // Everything loaded for one game.
 export class Game {
@@ -13,12 +16,14 @@ export class Game {
   }
 
   // Load a response from the middleware's /pack endpoint.
+  /** @param {ServerPackJSON} pack */
   addServerPack(pack) {
     this.id = pack.game.GameId;
     this.addAchievementSet(pack.game);
     this.addCodeNotes(pack.notes);
   }
 
+  /** @param {AchievementSetJSON} json */
   addAchievementSet(json) {
     this.set.addJSON(json);
     // A loaded rich presence file, or an earlier set's script, takes priority over this set's script.
@@ -27,6 +32,7 @@ export class Game {
     }
   }
 
+  /** @param {CodeNoteJSON[]} json */
   addCodeNotes(json) {
     for (const obj of json) {
       if (obj.Note) {
@@ -35,10 +41,12 @@ export class Game {
     }
   }
 
+  /** @param {string} text */
   addRichPresence(text) {
     this.rp = RichPresence.fromText(text);
   }
 
+  /** @param {string} text */
   addUserFile(text) {
     this.set.addLocal(text, this.notes);
   }

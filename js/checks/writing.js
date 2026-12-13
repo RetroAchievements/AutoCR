@@ -1,5 +1,7 @@
 import { analyze_title_case } from "../titlecase";
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { ReactNode } from "react" */
+/** @import { Achievement, Leaderboard } from "../achievements" */
 /** @import { FeedbackRule } from "./issue" */
 
 /** @satisfies {Readonly<Record<string, FeedbackRule>>} */
@@ -90,6 +92,7 @@ export const WritingFeedback = Object.freeze({
   },
 });
 
+/** @param {Achievement | Leaderboard} asset */
 function* check_title_case(asset) {
   const { suggestion, changes } = analyze_title_case(asset.title);
   if (changes.length > 0) {
@@ -138,7 +141,9 @@ function* check_title_case(asset) {
   }
 }
 
+/** @param {{ text: string, pattern: RegExp }} props */
 function HighlightedFeedback({ text, pattern }) {
+  /** @type {ReactNode[]} */
   const parts = text.split(pattern);
   for (let i = 1; i < parts.length; i += 2) {
     parts[i] = (
@@ -160,8 +165,9 @@ const FOREIGN_RE =
 // oxlint-disable-next-line no-control-regex
 const NON_ASCII_RE = /([^\u0000-\u007F\u00A5\u00A3\p{L}]+)/gu;
 
+/** @param {Achievement | Leaderboard} asset */
 function* check_writing_mistakes(asset) {
-  for (const elt of ["title", "desc"]) {
+  for (const elt of /** @type {const} */ (["title", "desc"])) {
     if (EMOJI_RE.test(asset[elt])) {
       yield new Issue(WritingFeedback.NO_EMOJI, elt);
     } else if (TYPOGRAPHY_PUNCT.test(asset[elt])) {
@@ -219,6 +225,7 @@ function* check_writing_mistakes(asset) {
   }
 }
 
+/** @param {Achievement | Leaderboard} asset */
 function* check_brackets(asset) {
   if (asset.desc.trim().match(/.[{[(](.+)[}\])]/)) {
     yield new Issue(WritingFeedback.DESC_BRACKETS, "desc");

@@ -1,4 +1,5 @@
 import { game } from "./state";
+/** @import { Achievement, Leaderboard } from "../achievements" */
 
 export function clearSelected() {
   for (const e of document.querySelectorAll("#list-body .selected")) {
@@ -6,12 +7,16 @@ export function clearSelected() {
   }
 }
 
+/** @param {HTMLElement} elem */
 export function scrollTo(elem) {
   elem.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
+/** @param {Achievement | Leaderboard | undefined} asset */
 export function jump_to_asset(asset) {
-  document.getElementById(asset?.toRefString?.())?.click();
+  if (asset) {
+    document.getElementById(asset.toRefString())?.click();
+  }
 }
 
 export function route_change() {
