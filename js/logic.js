@@ -286,7 +286,7 @@ export class Requirement {
     this.lhs = lhs;
     this.op = op;
     this.rhs = rhs;
-    this.hits = 0;
+    this.hits = hits;
 
     this.#ref = crypto.randomUUID();
   }

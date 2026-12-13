@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { CodeNote, CodeNoteSet } from "./achievements";
 import { LogicExplainer } from "./explainer";
-import { ConditionFormatter, Logic, MemSize } from "./logic";
+import { ConditionFormatter, Logic, MemSize, Requirement } from "./logic";
 
 const array =
   "[4x16 bytes] Items\n|0x00: [8-bit] State\n0 = Idle\n1 = Ready\n|0x04: [8-bit] Flags\nBit0 = Active\n|0x08: [Float] Ratio\n0.5 = Half";
@@ -31,6 +31,15 @@ const alias = (logic, notes) => {
 };
 const explain = (logic, notes) =>
   LogicExplainer.explainAsset(null, Logic.fromString(logic).groups, notes, [], true).mainText;
+
+describe("requirement copies", () => {
+  it("keeps the hit count", () => {
+    const req = Requirement.fromString("0xH001000=1.5.");
+
+    expect(req.clone().hits).toBe(5);
+    expect(req.canonicalize().hits).toBe(5);
+  });
+});
 
 describe("array note explanations", () => {
   it.each([
