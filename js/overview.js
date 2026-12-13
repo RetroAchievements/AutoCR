@@ -86,8 +86,11 @@ document.ondrop = function (event) {
 };
 
 document.onkeydown = function (event) {
-  let handled = true;
   const crow = document.querySelector(".asset-row.selected");
+  if (!crow) {
+    return;
+  }
+  let handled = true;
   switch (event.key) {
     case "Up":
     case "ArrowUp":
@@ -1572,7 +1575,7 @@ function CodeReviewOverview() {
     "",
     all_assets.some((asset) =>
       asset.feedback.issues.some((g) =>
-        g.some((issue) => issue.type === "writing" && issue.severity > FeedbackSeverity.INFO),
+        g.some((issue) => issue.type.type === "writing" && issue.severity > FeedbackSeverity.INFO),
       ),
     )
       ? 0
@@ -1586,7 +1589,7 @@ function CodeReviewOverview() {
     game.notes.some((note) => note.isProbablePointer()) ? 1 : "-",
     "",
     game.notes.feedback.issues.some((g) =>
-      g.some((issue) => issue.type === "codenotes" && issue.severity > FeedbackSeverity.INFO),
+      g.some((issue) => issue.type.type === "codenotes" && issue.severity > FeedbackSeverity.INFO),
     )
       ? 0
       : 1,
