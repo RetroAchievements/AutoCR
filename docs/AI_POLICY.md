@@ -12,7 +12,7 @@ These rules apply to all outside contributions to this repository. Maintainers a
 
 **AI-assisted pull requests are welcome only when submitted by a real RetroAchievements user or contributor solving a problem they actually ran into, or working on a change already discussed with maintainers. Submitting drive-by pull requests simply to close open issues is not welcome, and those pull requests will be closed.**
 
-Your pull request description should explain the real bug or use case you hit on RetroAchievements, or link to the maintainer discussion that requested the change.
+Your pull request description should explain the real bug or use case you hit, or link to the maintainer discussion that requested the change.
 
 We have our own agents. If we simply wanted to work through open issues with an agent, we would do so ourselves. We want to spend human reviewer time on changes that matter to real players and achievement developers in the community, not on bots looking to spend tokens or developers building a contribution record by pointing an agent at our issue tracker.
 
