@@ -1,7 +1,9 @@
 import { PAUSERESET, ReqFlag, ReqType, ReqAddrType, ReqOperand } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
 import { LOGIC_NOTE_TESTS } from "./logic-notes";
+/** @import { FeedbackRule } from "./issue" */
 
+/** @satisfies {Readonly<Record<string, FeedbackRule>>} */
 export const LogicFeedback = Object.freeze({
   BAD_CHAIN: {
     type: "logic",

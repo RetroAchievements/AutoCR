@@ -1,5 +1,7 @@
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { FeedbackRule } from "./issue" */
 
+/** @satisfies {Readonly<Record<string, FeedbackRule>>} */
 export const SetFeedback = Object.freeze({
   NO_PROGRESSION: {
     type: "typing",

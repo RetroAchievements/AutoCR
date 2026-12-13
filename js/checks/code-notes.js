@@ -1,7 +1,9 @@
 import { Fragment } from "react";
 import { toDisplayHex } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { FeedbackRule } from "./issue" */
 
+/** @satisfies {Readonly<Record<string, FeedbackRule>>} */
 export const CodeNoteFeedback = Object.freeze({
   NOTE_EMPTY: {
     type: "codenotes",

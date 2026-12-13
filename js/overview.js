@@ -2122,8 +2122,9 @@ function CodeNotesOverview() {
   if (hideUsed) {
     displaynotes = displaynotes.filter((note) => note.assetList.length === 0);
   }
-  const displayissues = feedback.issues.filter(
-    (issue) => !issue.target || displaynotes.includes(issue.target),
+  const shownNotes = new Set(displaynotes);
+  const displayissues = feedback.issues.map((group) =>
+    group.filterIssues((issue) => !issue.target || shownNotes.has(issue.target)),
   );
 
   return (
