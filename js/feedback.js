@@ -46,7 +46,7 @@ class IssueGroup extends Array {
   }
 }
 
-class Assessment {
+export class Assessment {
   issues = [];
   stats = {};
   constructor() {}

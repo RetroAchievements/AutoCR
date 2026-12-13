@@ -1,5 +1,7 @@
 /* oxlint-disable react/static-components */
 
+/** @import { CSSProperties } from "react" */
+
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { useEffect, useState, useRef, useLayoutEffect, useMemo, Fragment } from "react";
@@ -12,7 +14,7 @@ import { LogicExplainer } from "./explainer";
 
 const sidebar = createRoot(document.getElementById("list-body"));
 const container = createRoot(document.getElementById("info-container"));
-const filePicker = document.getElementById("file-picker");
+const filePicker = /** @type {HTMLInputElement} */ (document.getElementById("file-picker"));
 
 // You can point to your own local middleware with ?middleware=http://localhost:3000.
 const MIDDLEWARE_URL = (
@@ -56,7 +58,8 @@ document.getElementById("unload-set").addEventListener("click", () => {
 });
 
 const submit_gameid = () => {
-  location.hash = "#!/game/" + document.getElementById("game-id").value;
+  location.hash =
+    "#!/game/" + /** @type {HTMLInputElement} */ (document.getElementById("game-id")).value;
 };
 document.getElementById("load-game-id").addEventListener("click", submit_gameid);
 document.getElementById("game-id").addEventListener("keyup", ({ key }) => {
@@ -88,18 +91,18 @@ document.onkeydown = function (event) {
   switch (event.key) {
     case "Up":
     case "ArrowUp":
-      for (let n = crow.previousSibling; n; n = n.previousSibling) {
+      for (let n = crow.previousElementSibling; n; n = n.previousElementSibling) {
         if (n.classList.contains("asset-row")) {
-          n.click();
+          /** @type {HTMLElement} */ (n).click();
           break;
         }
       }
       break;
     case "Down":
     case "ArrowDown":
-      for (let n = crow.nextSibling; n; n = n.nextSibling) {
+      for (let n = crow.nextElementSibling; n; n = n.nextElementSibling) {
         if (n.classList.contains("asset-row")) {
-          n.click();
+          /** @type {HTMLElement} */ (n).click();
           break;
         }
       }
@@ -125,12 +128,12 @@ function load_files(fileList) {
     const reader = new FileReader();
     if (file.name.endsWith("-Notes.json")) {
       reader.onload = function (event) {
-        game.addCodeNotes(JSON.parse(event.target.result));
+        game.addCodeNotes(JSON.parse(/** @type {string} */ (event.target.result)));
         update();
       };
     } else if (file.name.endsWith(".json")) {
       reader.onload = function (event) {
-        game.addAchievementSet(JSON.parse(event.target.result));
+        game.addAchievementSet(JSON.parse(/** @type {string} */ (event.target.result)));
         update();
       };
     } else if (file.name.endsWith("-Rich.txt")) {
@@ -252,6 +255,7 @@ function GlobalTooltip() {
   const [layout, setLayout] = useState({
     top: 0,
     left: 0,
+    transform: "",
     opacity: 0,
     placement: "left",
     arrowOffset: 0,
@@ -645,7 +649,7 @@ function LogicTable({ logic, issues = [], isHex = null, toggleHex = null }) {
     } else {
       const newVal = !internalIsHex;
       setInternalIsHex(newVal);
-      localStorage.setItem("pref-isHex", newVal);
+      localStorage.setItem("pref-isHex", String(newVal));
     }
   };
 
@@ -750,7 +754,7 @@ function KeywordList({ list, sorted = true }) {
   );
 }
 
-function LogicStats({ logic, stats = {} }) {
+function LogicStats({ logic, stats }) {
   function LogicOnlyStats() {
     if (logic && logic.value) {
       return null;
@@ -1001,9 +1005,10 @@ function CollapsibleExplainer({ title = "Logic Analysis", children }) {
   const toggle = () => {
     const newState = !isOpen;
     setIsOpen(newState);
-    localStorage.setItem("pref-showExplainer", newState);
+    localStorage.setItem("pref-showExplainer", String(newState));
   };
 
+  /** @type {CSSProperties} */
   const headerStyle = {
     padding: "10px",
     backgroundColor: "black",
@@ -1059,7 +1064,7 @@ function AchievementInfo({ ach }) {
   const toggleHex = () => {
     const newVal = !isHex;
     setIsHex(newVal);
-    localStorage.setItem("pref-isHex", newVal);
+    localStorage.setItem("pref-isHex", String(newVal));
   };
 
   return (
@@ -1117,7 +1122,7 @@ function LeaderboardInfo({ lb }) {
   const toggleHex = () => {
     const newVal = !isHex;
     setIsHex(newVal);
-    localStorage.setItem("pref-isHex", newVal);
+    localStorage.setItem("pref-isHex", String(newVal));
   };
 
   const COMPONENTS = ["START", "CANCEL", "SUBMIT", "VALUE"];
@@ -1235,7 +1240,7 @@ function LeaderboardInfo({ lb }) {
 }
 
 function ChartCanvas({ setup }) {
-  const graph = useRef();
+  const graph = useRef(null);
   useEffect(() => {
     setup(graph.current);
     // oxlint-disable-next-line react-hooks/exhaustive-deps
@@ -1346,13 +1351,13 @@ function AchievementSetOverview() {
     [leaderboards.length, "leaderboard"],
   ];
 
-  let isSetReady = true;
-  isSetReady &= game.set.feedback.pass();
-  isSetReady &= game.notes.feedback.pass();
-  isSetReady &= game.rp?.feedback?.pass();
-  isSetReady &= [achievements, leaderboards].every((assetgroup) =>
-    assetgroup.every((asset) => asset.feedback.pass()),
-  );
+  const isSetReady =
+    game.set.feedback.pass() &&
+    game.notes.feedback.pass() &&
+    game.rp?.feedback?.pass() &&
+    [achievements, leaderboards].every((assetgroup) =>
+      assetgroup.every((asset) => asset.feedback.pass()),
+    );
 
   let setNotReady = null;
   if (!isSetReady && !achievements.some((ach) => ach.state === AssetState.CORE)) {
@@ -1539,13 +1544,13 @@ function CodeReviewOverview() {
     [leaderboards.length, "leaderboard"],
   ];
 
-  const pOCA = all_stats.filter((stats) => stats.memlookups.size <= 1) / all_assets.length;
+  const pOCA = all_stats.filter((stats) => stats.memlookups.size <= 1).length / all_assets.length;
   const pDelta =
     all_assets.filter((asset) =>
       asset.feedback.issues.some((g) =>
         g.some((issue) => [Feedback.IMPROPER_DELTA, Feedback.MISSING_DELTA].includes(issue.type)),
       ),
-    ) / all_assets.length;
+    ).length / all_assets.length;
   const pUUO =
     all_assets.filter((asset) =>
       asset.feedback.issues.some((g) =>
@@ -1553,7 +1558,7 @@ function CodeReviewOverview() {
           [Feedback.UUO_PAUSE, Feedback.UUO_RESET, Feedback.UUO_RNI].includes(issue.type),
         ),
       ),
-    ) / all_assets.length;
+    ).length / all_assets.length;
 
   const review_row = [
     "",
@@ -2014,7 +2019,7 @@ function CodeNotesTable({ notes = [], issues = [] }) {
       <table className="code-notes">
         <thead>
           <tr className="group-hdr header">
-            <td colSpan="4">Code Notes</td>
+            <td colSpan={4}>Code Notes</td>
           </tr>
           <tr className="col-hdr header">
             <td>Address</td>
@@ -2251,7 +2256,7 @@ function HighlightedRichPresence({ script, onLogicSelected = null }) {
   }
 
   // oxlint-disable-next-line react-hooks/rules-of-hooks
-  const ref = useRef();
+  const ref = useRef(null);
   // oxlint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
     const root = ref.current;
@@ -2501,6 +2506,7 @@ const getIcon = (severity) => {
   return "✔️";
 };
 
+/** @returns {CSSProperties} */
 const arrowStyle = (isOpen) => ({
   width: "20px",
   display: "inline-block",
@@ -2614,6 +2620,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
   // Resizer state for the top row panels
   const [templateWidth, setTemplateWidth] = useState(55); // percentage
   const [isDragging, setIsDragging] = useState(false);
+  const topRowRef = useRef(null);
 
   useEffect(() => {
     const handleMouseMove = (e) => {
@@ -2621,8 +2628,9 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
         return;
       }
       // Estimate percentage based on window width minus sidebar
-      const containerWidth = document.querySelector(".rarp-top-row").offsetWidth;
-      const containerLeft = document.querySelector(".rarp-top-row").getBoundingClientRect().left;
+      const topRow = topRowRef.current;
+      const containerWidth = topRow.offsetWidth;
+      const containerLeft = topRow.getBoundingClientRect().left;
       let newPct = ((e.clientX - containerLeft) / containerWidth) * 100;
       if (newPct < 20) {
         newPct = 20;
@@ -2697,7 +2705,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
 
   return (
     <div className="rarp-main" id={ds.toRefString()}>
-      <div className="rarp-top-row flex-panel-container">
+      <div className="rarp-top-row flex-panel-container" ref={topRowRef}>
         <div
           className="rarp-panel"
           style={{ flexBasis: `${templateWidth}%`, flexGrow: 0, flexShrink: 0 }}
@@ -2815,12 +2823,12 @@ function RARPDetailView({ script, selectedItem, setSelectedItem, isHex, toggleHe
                             ? `- ${e.keyValueEnd}`
                             : ""}
                         </td>
-                        <td style={{ "white-space": "pre-wrap" }}>{e.value}</td>
+                        <td style={{ whiteSpace: "pre-wrap" }}>{e.value}</td>
                       </tr>
                     ))}
                   {item.defaultVal !== null && (
                     <tr>
-                      <td colSpan="2" style={{ color: "#999" }}>
+                      <td colSpan={2} style={{ color: "#999" }}>
                         * (Default/Fallback)
                       </td>
                       <td style={{ color: "#999" }}>{item.defaultVal}</td>
@@ -2929,7 +2937,7 @@ function RichPresenceOverview() {
   const toggleHex = () => {
     const newVal = !isHex;
     setIsHex(newVal);
-    localStorage.setItem("pref-isHex", newVal);
+    localStorage.setItem("pref-isHex", String(newVal));
   };
 
   const toggleViewMode = () => {
@@ -3183,7 +3191,7 @@ function BadgeGrid({ set = game.set }) {
   const HEIGHT = PADDING + 96 + PADDING + (64 + PADDING) * Math.ceil(achs.length / ROWLEN);
   const WIDTH = 2 * PADDING + (64 + PADDING) * ROWLEN;
 
-  const canvasRef = useRef();
+  const canvasRef = useRef(null);
   const [status, setStatus] = useState("⏳ Initializing...");
   const [isReady, setIsReady] = useState(false);
 
@@ -3605,7 +3613,7 @@ function route_change() {
       document.getElementById("asset-code-review")?.click();
       break;
     default:
-      document.querySelectorAll("#list-body .asset-row")?.[0]?.click();
+      /** @type {HTMLElement} */ (document.querySelector("#list-body .asset-row"))?.click();
   }
 }
 

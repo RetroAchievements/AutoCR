@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "lib": ["ESNext"],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "bundler",
@@ -12,6 +12,5 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["js", "scripts"],
-  "exclude": ["js/overview.js"] // skip typechecking the UI for now
+  "include": ["js", "scripts"]
 }

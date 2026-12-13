@@ -1,6 +1,8 @@
 import { Logic, FormatType, FormatTypeMap, MemSize } from "./logic";
 import { NoteKind } from "./note-kind";
 
+/** @import { Assessment } from "./feedback" */
+
 class MemRegion {
   start;
   end;
@@ -404,6 +406,9 @@ export class AchievementSet {
   console = null;
   achievements = new Map();
   leaderboards = new Map();
+  // Set by assess_game in feedback.js.
+  /** @type {Assessment} */
+  feedback;
 
   constructor() {}
   addJSON(json) {
@@ -1053,6 +1058,10 @@ const parseOff = (s) => {
 };
 
 export class CodeNoteSet extends Array {
+  // Set by assess_game in feedback.js.
+  /** @type {Assessment} */
+  feedback;
+
   clear() {
     this.length = 0;
   }

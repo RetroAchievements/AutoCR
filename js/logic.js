@@ -335,9 +335,6 @@ export class Requirement {
       this.op = CMP_REVERSE.get(this.op);
     }
   }
-  isModifyingOperator() {
-    return this.op && !this.isComparisonOperator();
-  }
   isTerminating() {
     return !this.flag || !this.flag.cmod;
   }
