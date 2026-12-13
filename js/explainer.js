@@ -1,5 +1,6 @@
 import { ReqType, ConditionFormatter } from "./logic";
 import { NoteKind } from "./note-kind";
+/** @import { MemSize, Requirement } from "./logic" */
 
 // --------------------------------------------------
 // Infrastructure & Basic Processors
@@ -101,6 +102,7 @@ class ExplanationContext {
   }
 
   // Shared Helper: Format values (0x10 vs 16)
+  /** @param {MemSize | null} [contextSize] */
   formatValue(op, index, contextAddress = null, contextSize = null, suppressBooleans = false) {
     if (contextAddress !== null && contextAddress !== undefined) {
       // 1. Check for Bit Label Value
@@ -736,7 +738,7 @@ class AndNextProcessor extends LogicProcessor {
       }
 
       // Fallback to StandardConditionProcessor
-      let stepRes = null;
+      let stepRes;
       const transProc = new TransitionProcessor();
       if (transProc.canProcess(conditions, ptr)) {
         stepRes = transProc.process(ctx, conditions, ptr);
@@ -809,6 +811,7 @@ class AndNextProcessor extends LogicProcessor {
         new StandardConditionProcessor(),
       ];
 
+      /** @type {ProcessorResult | null} */
       let targetRes = null;
       for (const proc of processors) {
         if (proc.canProcess(conditions, ptr)) {
@@ -824,7 +827,7 @@ class AndNextProcessor extends LogicProcessor {
         category = targetRes.category;
       } else {
         // Fallback safety (should rarely happen given processors list)
-        targetRes = { text: "Unknown Logic", conditionsConsumed: 1 };
+        targetRes = new ProcessorResult("Unknown Logic");
         consumed += 1;
       }
 
@@ -1836,14 +1839,15 @@ class AccumulatorProcessor extends LogicProcessor {
       }
 
       // Valid Chain Found
+      /** @type {Requirement | null} */
       let termCond = null;
       if (endPtr < conditions.length) {
         termCond = conditions[endPtr];
       }
 
       // Link Check
-      if (chains.length > 0) {
-        const prev = chains.at(-1);
+      const prev = chains.at(-1);
+      if (prev) {
         const prevConnected =
           prev.terminal &&
           prev.terminal.flag &&
@@ -1876,8 +1880,7 @@ class AccumulatorProcessor extends LogicProcessor {
       };
 
       // Terminal Stealing Logic
-      if (chains.length > 0 && chainDef.conditions.length > 0) {
-        const prev = chains.at(-1);
+      if (prev && chainDef.conditions.length > 0) {
         const first = chainDef.conditions[0];
         const ff = first.flag ? first.flag.name : "";
 
@@ -1914,7 +1917,8 @@ class AccumulatorProcessor extends LogicProcessor {
       }
     }
 
-    if (chains.length === 0) {
+    const finalChain = chains.at(-1);
+    if (!finalChain) {
       return new StandardConditionProcessor().process(ctx, conditions, index);
     }
 
@@ -1960,8 +1964,8 @@ class AccumulatorProcessor extends LogicProcessor {
     );
 
     let isTransition = false;
-    if (!hasHitsLogic && deltaChains.length > 0 && memChains.length > 0) {
-      const lastDelta = deltaChains.at(-1);
+    const lastDelta = deltaChains.at(-1);
+    if (!hasHitsLogic && lastDelta && memChains.length > 0) {
       const termFlag =
         lastDelta.terminal && lastDelta.terminal.flag ? lastDelta.terminal.flag.name : "";
       if (!lastDelta.terminal || termFlag !== "OrNext") {
@@ -1987,7 +1991,7 @@ class AccumulatorProcessor extends LogicProcessor {
 
       let suffix = "";
       const finalMemChain = memChains.at(-1);
-      if (finalMemChain.terminal && finalMemChain.terminal.flag) {
+      if (finalMemChain?.terminal && finalMemChain.terminal.flag) {
         const f = finalMemChain.terminal.flag.name;
         if (f === "ResetIf") {
           suffix = " (ResetIf)";
@@ -2007,11 +2011,11 @@ class AccumulatorProcessor extends LogicProcessor {
     }
 
     // --- MEASURED CONTEXT DETECTION ---
-    let finalTerminal = chains.length > 0 ? chains.at(-1).terminal : null;
+    let finalTerminal = finalChain.terminal;
     let isMeasuredContext = false;
     let measuredHeader = "";
 
-    const lastChainEnd = chains.at(-1).endIndex;
+    const lastChainEnd = finalChain.endIndex;
     if (lastChainEnd + 1 < conditions.length) {
       const nextCond = conditions[lastChainEnd + 1];
       const chainsUseHits = chains.some(
@@ -2383,11 +2387,9 @@ class AccumulatorProcessor extends LogicProcessor {
       const isDummy = t.lhs.type === ReqType.VALUE && t.rhs && t.rhs.type === ReqType.VALUE;
 
       if (!isDummy) {
-        if (
-          blocks.length > 0 &&
-          blocks.at(-1).every((c) => c.flag && c.flag.name === "AddAddress")
-        ) {
-          blocks.at(-1).push(t);
+        const lastBlock = blocks.at(-1);
+        if (lastBlock && lastBlock.every((c) => c.flag && c.flag.name === "AddAddress")) {
+          lastBlock.push(t);
         } else {
           blocks.push([t]);
         }
@@ -2812,7 +2814,7 @@ export class LogicExplainer {
         if (isArrayLogic) {
           // Array Logic
           const firstAlt = groupWrappers[matchingIndices[0]].index;
-          const lastAlt = groupWrappers[matchingIndices.at(-1)].index;
+          const lastAlt = groupWrappers[/** @type {number} */ (matchingIndices.at(-1))].index;
 
           if (isSequential) {
             sb += `### Alt ${firstAlt} - Alt ${lastAlt} (Array Logic):\n`;
@@ -2951,7 +2953,8 @@ export class LogicExplainer {
       const sortedProcs = LogicExplainer.processors.sort((a, b) => a.priority - b.priority);
       const proc = sortedProcs.find((p) => p.canProcess(group, i));
 
-      const res = proc.process(ctx, group, i);
+      // StandardConditionProcessor accepts every condition.
+      const res = /** @type {LogicProcessor} */ (proc).process(ctx, group, i);
 
       // Merge details
       Object.assign(details, res.detailedDrillDowns);

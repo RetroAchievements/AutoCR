@@ -41,6 +41,16 @@ describe("requirement copies", () => {
   });
 });
 
+describe("operand max values", () => {
+  it("has no limit for a recalled value", () => {
+    expect(Requirement.fromString("{recall}=1").lhs.maxValue()).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("uses the memory size limit for a memory read", () => {
+    expect(Requirement.fromString("0xH001000=1").lhs.maxValue()).toBe(0xff);
+  });
+});
+
 describe("array note explanations", () => {
   it.each([
     ["direct", 0x1030, "", []],

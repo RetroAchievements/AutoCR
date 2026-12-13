@@ -8,8 +8,10 @@ class MemRegion {
   end;
   name;
   isError = false;
+  /** @type {((address: number) => number) | null} */
   transform = null;
 
+  /** @param {((address: number) => number) | null} [transform] */
   constructor(start, end, name, isError, transform = null) {
     this.start = start;
     this.end = end;
@@ -197,6 +199,7 @@ const Console = Object.freeze({
   WS: { id: 53, name: "WonderSwan", icon: "ws" },
   ZXS: { id: 59, name: "ZX Spectrum", icon: "zxs" },
 });
+/** @typedef {(typeof Console)[keyof typeof Console]} Console */
 
 const ConsoleMap = Object.fromEntries(Object.entries(Console).map(([k, v]) => [v.id, v]));
 
@@ -205,6 +208,7 @@ export const AssetState = Object.freeze({
   UNOFFICIAL: { rank: 1, name: "unofficial", marker: "🚧 " },
   LOCAL: { rank: 2, name: "local", marker: "✏️ " },
 });
+/** @typedef {(typeof AssetState)[keyof typeof AssetState]} AssetState */
 
 class Asset {
   id = -1;
@@ -296,6 +300,7 @@ export class Leaderboard extends Asset {
 
   format;
   lower_is_better = true;
+  /** @type {AssetState | null} */
   state = null;
   components = {};
 
@@ -401,8 +406,11 @@ function parseColons(line) {
 
 export class AchievementSet {
   id;
+  /** @type {string | null} */
   title = null;
+  /** @type {string | null} */
   icon = null;
+  /** @type {Console | null} */
   console = null;
   achievements = new Map();
   leaderboards = new Map();
@@ -414,7 +422,7 @@ export class AchievementSet {
   addJSON(json) {
     this.id = json.ID;
     this.title = json.Title;
-    this.icon = json.ImageIconUrl || json.ImageIconURL;
+    this.icon = json.ImageIconUrl || json.ImageIconURL || null;
 
     const cid = json.ConsoleId || json.ConsoleID;
     this.console = cid in ConsoleMap ? ConsoleMap[cid] : null;
@@ -469,18 +477,18 @@ export class AchievementSet {
           break;
         case "L": // leaderboard
           asset = Leaderboard.fromLocal(row);
-          asset.index = i + 1_000_000; // preserve order from file
           if (!asset || !asset.needsFeedback()) {
             continue;
           }
+          asset.index = i + 1_000_000; // preserve order from file
           this.leaderboards.set(asset.id || asset.index, asset);
           break;
         default: // achievement
           asset = Achievement.fromLocal(row);
-          asset.index = i + 1_000_000; // preserve order from file
           if (!asset || !asset.needsFeedback()) {
             continue;
           }
+          asset.index = i + 1_000_000; // preserve order from file
           this.achievements.set(asset.id || asset.index, asset);
           break;
       }
@@ -504,6 +512,7 @@ class NoteNode {
   rawLineIndex = 0;
   indentLevel = 0;
   content = "";
+  /** @type {NoteNode | null} */
   parent = null;
   children = [];
   /** @type {NoteKind} */
@@ -594,6 +603,7 @@ class PointerTreeParser {
 
     const stack = [root];
 
+    /** @type {NoteNode | null} */
     let lastAddedNode = null;
 
     // Structural prefixes end in ASCII '+', '-', or '|', immediately followed by an offset.
@@ -673,7 +683,8 @@ class PointerTreeParser {
 
         // Tree Construction
         stack.length = parentIndex + 1;
-        const parent = stack.at(-1);
+        // The stack always keeps the root node.
+        const parent = /** @type {NoteNode} */ (stack.at(-1));
         node.parent = parent;
         parent.children.push(node);
 
@@ -715,11 +726,13 @@ const GENERAL_GAME_NOTES_HEADER_PATTERN = /^[ \t]*\[general game notes\]/im;
 export class CodeNote {
   addr;
   size = 1;
-  type = null; // null means unknown, otherwise MemSize object
+  /** @type {MemSize | null} null means unknown */
+  type = null;
   note = "";
   addressNote = ""; // the portion of the note that describes this address
   hasGeneralGameNotes = false;
   author = "";
+  /** @type {{ literal: string, value: number, meaning: string }[] | null} */
   enum = null;
   assetList = [];
 
@@ -753,6 +766,10 @@ export class CodeNote {
 
   // Resolves pointer-chain offsets to a documented field.
   // baseOffset locates the initial read within the root note.
+  /**
+   * @param {number[]} [offsets]
+   * @param {number | null} [baseOffset]
+   */
   resolve(offsets = [], baseOffset = null) {
     if (!this.noteNodes.length) {
       return null;
@@ -819,6 +836,7 @@ export class CodeNote {
     return this.isProbablePointer() && !this.noteNodes[0].isExplicitPointer;
   }
 
+  /** @returns {[MemSize | null, number]} */
   static getSize(note) {
     const { type, size } = CodeNote.parseSize(note);
     return [type, size];
@@ -829,6 +847,7 @@ export class CodeNote {
     let bytes = 1;
     let stride = 0;
     let elementCount = 0;
+    /** @type {MemSize | null} */
     let memSize = null;
 
     const sNote = note.split(/\r\n|\r|\n/, 1)[0].toLowerCase();
@@ -1390,6 +1409,9 @@ class LookupRange {
 
 export class RichPresence {
   text = "";
+  // Set by assess_rich_presence in feedback.js.
+  /** @type {Assessment} */
+  feedback;
 
   // --- NEW ARCHITECTURE (RARP Editor) ---
   scriptLookups = [];
@@ -1426,8 +1448,11 @@ export class RichPresence {
     rp.text = txt;
 
     const lines = txt.split(/\r\n|\n|\r/);
+    /** @type {"Lookup" | "Format" | "Display" | null} */
     let currentSection = null;
+    /** @type {RichPresenceLookup | null} */
     let currentLookup = null;
+    /** @type {string | null} */
     let currentComment = null;
 
     for (const line of lines) {
@@ -1454,11 +1479,12 @@ export class RichPresence {
       if (trimmed.startsWith("Format:")) {
         currentSection = "Format";
         const name = trimmed.slice(7).trim();
-        currentLookup = rp.scriptLookups.find((l) => l.name.toLowerCase() === name.toLowerCase());
-        if (!currentLookup) {
-          currentLookup = new RichPresenceLookup(name);
-          rp.scriptLookups.push(currentLookup);
+        let lookup = rp.scriptLookups.find((l) => l.name.toLowerCase() === name.toLowerCase());
+        if (!lookup) {
+          lookup = new RichPresenceLookup(name);
+          rp.scriptLookups.push(lookup);
         }
+        currentLookup = lookup;
         currentComment = null;
         continue;
       }
@@ -1569,6 +1595,7 @@ export class RichPresence {
         lookups: ds.parts
           .filter((p) => p.isMacro)
           .map((p) => {
+            /** @type {Logic | null} */
             let calcLogic = null;
             try {
               calcLogic = Logic.fromString(p.parameter, true);

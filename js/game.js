@@ -5,6 +5,7 @@ export class Game {
   id;
   set = new AchievementSet();
   notes = new CodeNoteSet();
+  /** @type {RichPresence | null} */
   rp = null;
 
   constructor(id = -1) {

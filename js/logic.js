@@ -17,6 +17,7 @@ export const ReqType = Object.freeze({
   VALUE: { name: "Value", prefix: "v", addr: ReqAddrType.VALUE, cprio: 21 },
   FLOAT: { name: "Float", prefix: "f", addr: ReqAddrType.VALUE, cprio: 21 },
 });
+/** @typedef {(typeof ReqType)[keyof typeof ReqType]} ReqType */
 
 /*
 	@property name: flag name
@@ -75,6 +76,7 @@ export const MemSize = Object.freeze({
   BIT7: { name: "Bit7", prefix: "0xT", bytes: 1, maxvalue: 1 },
   BITCOUNT: { name: "BitCount", prefix: "0xK", bytes: 1, maxvalue: 8 },
 });
+/** @typedef {(typeof MemSize)[keyof typeof MemSize]} MemSize */
 
 export const FormatType = Object.freeze({
   POINTS: { name: "Score", type: "POINTS", category: "value" },
@@ -110,12 +112,10 @@ export const ReqTypeMap = Object.fromEntries(
 export const ReqFlagMap = Object.fromEntries(
   Object.entries(ReqFlag).map(([k, v]) => [v.prefix, v]),
 );
-export const MemSizeMap = Object.fromEntries(
-  [].concat(
-    Object.entries(MemSize).map(([k, v]) => [v.prefix, v]),
-    Object.entries(MemSize).map(([k, v]) => [v.prefix.toLowerCase(), v]),
-  ),
-);
+export const MemSizeMap = Object.fromEntries([
+  ...Object.entries(MemSize).map(([k, v]) => [v.prefix, v]),
+  ...Object.entries(MemSize).map(([k, v]) => [v.prefix.toLowerCase(), v]),
+]);
 export const FormatTypeMap = Object.fromEntries(
   Object.entries(FormatType).map(([k, v]) => [v.type, v]),
 );
@@ -166,6 +166,7 @@ export class ReqOperand {
   type;
   value;
   size;
+  /** @param {{ value?: number | null, type: ReqType, size?: MemSize | null }} operand */
   constructor({ value = null, type, size = null }) {
     this.value = value;
     this.type = type;
@@ -226,13 +227,14 @@ export class ReqOperand {
   }
 
   maxValue() {
-    if (this.type && !this.type.addr) {
-      return +this.value;
-    }
     if (this.type === ReqType.RECALL) {
       return Number.POSITIVE_INFINITY;
     }
-    return this.size.maxvalue;
+    if (this.type && !this.type.addr) {
+      return Number(this.value);
+    }
+    // Only memory operands get here, and they always have a size.
+    return /** @type {MemSize} */ (this.size).maxvalue;
   }
 
   toValueString() {
@@ -258,6 +260,7 @@ export class ReqOperand {
 }
 
 // reversal of comparison
+/** @type {Map<string | null, string>} */
 const CMP_REVERSE = new Map([
   ["=", "!="],
   ["!=", "="],
@@ -274,16 +277,21 @@ const REQ_RE = new RegExp(
   "i",
 );
 export class Requirement {
+  /** @type {ReqFlag | null} */
   flag = null;
+  /** @type {ReqOperand} */
   lhs;
+  /** @type {string | null} */
   op = null;
+  /** @type {ReqOperand | null} */
   rhs = null;
   hits = 0;
   #ref = "";
-  /** @param {{ flag?: ReqFlag, lhs?: ReqOperand, op?: string, rhs?: ReqOperand, hits?: number }} requirement */
+  /** @param {{ flag?: ReqFlag | null, lhs?: ReqOperand, op?: string | null, rhs?: ReqOperand | null, hits?: number }} requirement */
   constructor({ flag = null, lhs, op = null, rhs = null, hits = 0 }) {
     this.flag = flag;
-    this.lhs = lhs;
+    // fromString creates the requirement first and sets lhs afterwards.
+    this.lhs = /** @type {ReqOperand} */ (lhs);
     this.op = op;
     this.rhs = rhs;
     this.hits = hits;
@@ -307,7 +315,7 @@ export class Requirement {
       if (res.lhs.type.cprio > res.rhs.type.cprio) // this is backwards
       {
         [res.lhs, res.rhs] = [res.rhs, res.lhs];
-        res.op = CMP_REVERSE.get(res.op);
+        res.op = /** @type {string} */ (CMP_REVERSE.get(res.op));
       }
     }
     return res;
@@ -328,22 +336,24 @@ export class Requirement {
   }
 
   isComparisonOperator() {
-    return ["=", "!=", ">", ">=", "<", "<="].includes(this.op);
+    return this.op !== null && ["=", "!=", ">", ">=", "<", "<="].includes(this.op);
   }
   reverseComparison() {
     if (this.isComparisonOperator()) {
-      this.op = CMP_REVERSE.get(this.op);
+      this.op = /** @type {string} */ (CMP_REVERSE.get(this.op));
     }
   }
   isTerminating() {
     return !this.flag || !this.flag.cmod;
   }
 
+  // An operand that does not parse stays undefined. The rest of the code assumes that every
+  // operand parsed.
   static fromString(def) {
     const req = new Requirement({});
     try {
       const match = def.match(REQ_RE);
-      req.lhs = ReqOperand.fromString(match[2]);
+      req.lhs = /** @type {ReqOperand} */ (ReqOperand.fromString(match[2]));
       if (match[1]) {
         req.flag = ReqFlagMap[match[1]];
       }
@@ -353,7 +363,7 @@ export class Requirement {
         if (req.flag && req.flag.scalable && req.isComparisonOperator()) {
           req.op = null;
         } else {
-          req.rhs = ReqOperand.fromString(match[4]);
+          req.rhs = /** @type {ReqOperand} */ (ReqOperand.fromString(match[4]));
         }
       }
 
@@ -366,9 +376,11 @@ export class Requirement {
     return req;
   }
 
+  // In the methods below, op is only set together with rhs.
   toAnnotatedString() {
     return (
-      this.lhs.toAnnotatedString() + (this.op ? ` ${this.op} ${this.rhs.toAnnotatedString()}` : "")
+      this.lhs.toAnnotatedString() +
+      (this.op ? ` ${this.op} ${/** @type {ReqOperand} */ (this.rhs).toAnnotatedString()}` : "")
     );
   }
   toMarkdown(wReqType, wMemSize, wValue) {
@@ -377,7 +389,7 @@ export class Requirement {
     res += this.lhs.toMarkdown(wReqType, wMemSize, wValue);
     if (this.op) {
       res += this.op.padEnd(4, " ");
-      res += this.rhs.toMarkdown(wReqType, wMemSize, wValue);
+      res += /** @type {ReqOperand} */ (this.rhs).toMarkdown(wReqType, wMemSize, wValue);
       if (!this.flag || !this.flag.scalable) {
         res += "(" + this.hits + ")";
       }
@@ -388,10 +400,15 @@ export class Requirement {
 
 export class Logic {
   groups = [];
+  /** @type {string | null} Null until fromString parses a string def. */
   mem = null;
   value = false;
   constructor() {}
 
+  /**
+   * @param {string} def
+   * @param {boolean | null} [value] Whether this is value logic. Defaults to checking def for "$".
+   */
   static fromString(def, value = null) {
     const logic = new Logic();
     try {
@@ -771,8 +788,8 @@ export class ConditionFormatter {
         }
       }
 
-      if (chainStack.length > 0) {
-        const baseNode = chainStack.shift();
+      const baseNode = chainStack.shift();
+      if (baseNode) {
         const baseAddrNum = parseHex(LogicFormatter.normalizeAddress(baseNode.value));
 
         const chain = [

@@ -1,4 +1,6 @@
 /* oxlint-disable react/static-components */
+/** @import { ReactNode } from "react" */
+/** @import { ReqOperand } from "../logic" */
 import { useState, Fragment } from "react";
 import { FeedbackSeverity } from "../checks/issue";
 import { ReqFlag, ConditionFormatter, ReqType } from "../logic";
@@ -9,9 +11,9 @@ import { TooltipManager } from "./tooltip";
 function OperandCells({
   operand,
   skipNote = false,
-  chainInfo = [],
+  chainInfo = /** @type {{ type: string, value: number }[]} */ ([]),
   showAliases = false,
-  contextOperand = null,
+  contextOperand = /** @type {ReqOperand | null} */ (null),
   group = null,
   rowIndex = -1,
 }) {
@@ -27,6 +29,7 @@ function OperandCells({
 
     // 1. MEMORY TYPE
     if (operand.type.addr) {
+      /** @type {ReactNode} */
       let displayValue = null;
       if (showAliases) {
         const alias = ConditionFormatter.resolveAlias(
@@ -257,7 +260,12 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
   );
 }
 
-export function LogicTable({ logic, issues = [], isHex = null, toggleHex = null }) {
+export function LogicTable({
+  logic,
+  issues = [],
+  isHex = /** @type {boolean | null} */ (null),
+  toggleHex = /** @type {(() => void) | null} */ (null),
+}) {
   // Preferences
   // Uncontrolled mode fallback
   const [internalIsHex, setInternalIsHex] = useState(

@@ -1,3 +1,5 @@
+/** @import { ReactNode } from "react" */
+
 export const FeedbackSeverity = Object.freeze({
   PASS: 0,
   INFO: 1,
@@ -21,11 +23,15 @@ export class Issue {
   target;
   /** @type {FeedbackSeverity} */
   severity;
+  /** @type {ReactNode} */
   detail = [];
   // Rich presence macro name, set only on macro issues.
   /** @type {string} */
   macro;
-  /** @param {FeedbackRule} type */
+  /**
+   * @param {FeedbackRule} type
+   * @param {ReactNode} [detail]
+   */
   constructor(type, target, detail = null) {
     this.type = type;
     this.severity = type.severity;

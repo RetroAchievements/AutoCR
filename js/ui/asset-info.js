@@ -69,7 +69,7 @@ function CollapsibleExplainer({ title = "Logic Analysis", children }) {
 
 export function AchievementInfo({ ach }) {
   const feedback = ach.feedback;
-  const feedback_targets = new Set([].concat(...feedback.issues).map((x) => x.target));
+  const feedback_targets = new Set(feedback.issues.flat().map((x) => x.target));
 
   const [isHex, setIsHex] = useState(() => localStorage.getItem("pref-isHex") === "true");
   const toggleHex = () => {
@@ -127,7 +127,7 @@ export function AchievementInfo({ ach }) {
 
 export function LeaderboardInfo({ lb }) {
   const feedback = lb.feedback;
-  const feedback_targets = new Set([].concat(...feedback.issues).map((x) => x.target));
+  const feedback_targets = new Set(feedback.issues.flat().map((x) => x.target));
 
   const [isHex, setIsHex] = useState(() => localStorage.getItem("pref-isHex") === "true");
   const toggleHex = () => {
@@ -140,8 +140,9 @@ export function LeaderboardInfo({ lb }) {
 
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function LeaderboardComponentStats() {
+    /** @param {{ block: string }} props */
     // oxlint-disable-next-line unicorn/consistent-function-scoping
-    function SectionStats({ block = null }) {
+    function SectionStats({ block }) {
       const tag = block.slice(0, 3);
       return (
         <Fragment>
@@ -487,6 +488,7 @@ function LogicExplanation({ asset, groups, showDecimal = true }) {
     return <div className="logic-explanation">{renderLines()}</div>;
   } catch (error) {
     console.error(error);
+    const { message, stack } = /** @type {Error} */ (error);
     return (
       <div
         className="logic-explanation"
@@ -494,8 +496,8 @@ function LogicExplanation({ asset, groups, showDecimal = true }) {
       >
         <h3>⚠️ Explainer Error</h3>
         <p>An error occurred while generating the explanation:</p>
-        <pre>{error.message}</pre>
-        <pre>{error.stack}</pre>
+        <pre>{message}</pre>
+        <pre>{stack}</pre>
       </div>
     );
   }

@@ -1,5 +1,6 @@
 /* oxlint-disable react/static-components */
 import { useEffect, useState, useRef } from "react";
+/** @import { FeedbackRule } from "../checks/issue" */
 import { FeedbackSeverity } from "../checks/issue";
 import { Feedback } from "../feedback";
 import { ReqFlag, MemSize } from "../logic";
@@ -167,7 +168,7 @@ export function CodeReviewOverview() {
   ];
 
   // oxlint-disable-next-line unicorn/consistent-function-scoping
-  function AssetCardList({ assets, label, warn = [] }) {
+  function AssetCardList({ assets, label, warn = /** @type {FeedbackRule[]} */ ([]) }) {
     const body = assets.map((asset) => (
       <AssetCard
         asset={asset}
@@ -190,7 +191,7 @@ export function CodeReviewOverview() {
     );
   }
 
-  function AssetsByFlag({ flag, warn = [] }) {
+  function AssetsByFlag({ flag, warn = /** @type {FeedbackRule[]} */ ([]) }) {
     return (
       <AssetCardList
         assets={[...stats.using_flag.get(flag)]}
@@ -473,7 +474,7 @@ function BadgeGrid({ set = game.set }) {
   const HEIGHT = PADDING + 96 + PADDING + (64 + PADDING) * Math.ceil(achs.length / ROWLEN);
   const WIDTH = 2 * PADDING + (64 + PADDING) * ROWLEN;
 
-  const canvasRef = useRef(null);
+  const canvasRef = useRef(/** @type {HTMLCanvasElement | null} */ (null));
   const [status, setStatus] = useState("⏳ Initializing...");
   const [isReady, setIsReady] = useState(false);
 
@@ -483,7 +484,8 @@ function BadgeGrid({ set = game.set }) {
     }
 
     setStatus("⚙️ Processing...");
-    const canvas = canvasRef.current;
+    // isReady is only set after the effect has drawn on the mounted canvas.
+    const canvas = /** @type {HTMLCanvasElement} */ (canvasRef.current);
 
     try {
       canvas.toBlob(async (blob) => {
@@ -515,7 +517,10 @@ function BadgeGrid({ set = game.set }) {
     // Track if this effect is still active to prevent race conditions on fast set switching
     let isActive = true;
 
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    // Only a prior non-2D context request makes getContext("2d") return null.
+    const ctx = /** @type {CanvasRenderingContext2D} */ (
+      canvas.getContext("2d", { willReadFrequently: true })
+    );
 
     const loadImage = (url) => {
       return new Promise((resolve) => {
@@ -556,6 +561,7 @@ function BadgeGrid({ set = game.set }) {
       }
       authcount.sort(([a, _1], [b, _2]) => b - a);
 
+      /** @param {string | null} [font] */
       function dropShadow(text, x, y, font = null, maxwidth = 10_000) {
         if (font) {
           ctx.font = font;

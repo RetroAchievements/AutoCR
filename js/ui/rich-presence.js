@@ -1,4 +1,5 @@
-/** @import { CSSProperties } from "react" */
+/** @import { CSSProperties, ReactNode } from "react" */
+/** @import { RichPresence } from "../achievements" */
 
 import { useEffect, useState, useRef, useMemo, Fragment } from "react";
 import { Logic } from "../logic";
@@ -138,7 +139,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
   // Resizer state for the top row panels
   const [templateWidth, setTemplateWidth] = useState(55); // percentage
   const [isDragging, setIsDragging] = useState(false);
-  const topRowRef = useRef(null);
+  const topRowRef = useRef(/** @type {HTMLDivElement | null} */ (null));
 
   useEffect(() => {
     const handleMouseMove = (e) => {
@@ -146,7 +147,8 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
         return;
       }
       // Estimate percentage based on window width minus sidebar
-      const topRow = topRowRef.current;
+      // topRowRef is mounted while dragging because the top row contains the splitter.
+      const topRow = /** @type {HTMLDivElement} */ (topRowRef.current);
       const containerWidth = topRow.offsetWidth;
       const containerLeft = topRow.getBoundingClientRect().left;
       let newPct = ((e.clientX - containerLeft) / containerWidth) * 100;
@@ -183,6 +185,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
     setSelectedItem({ ...selectedItem, macro: e.target.value });
   };
 
+  /** @type {ReactNode} */
   let tableContent = null;
 
   if (selectedLogic === "Condition") {
@@ -436,8 +439,9 @@ function RPAssetFeedback({ issues, onIssueClick }) {
 }
 
 export function RichPresenceOverview() {
-  const feedback = game.rp.feedback;
-  const script = game.rp;
+  // This view opens from the sidebar tab, which renders only when game.rp is set.
+  const script = /** @type {RichPresence} */ (game.rp);
+  const feedback = script.feedback;
 
   const [viewMode, setViewMode] = useState(() => localStorage.getItem("pref-rpViewMode") || "rarp");
   const [selectedItem, setSelectedItem] = useState({
@@ -445,7 +449,7 @@ export function RichPresenceOverview() {
     index: 0,
     macro: "Condition",
   });
-  const [logicData, setLogicData] = useState(null);
+  const [logicData, setLogicData] = useState(/** @type {Logic | null} */ (null));
 
   // Splitter State for RP UI Sidebar
   const [sidebarWidth, setSidebarWidth] = useState(350);

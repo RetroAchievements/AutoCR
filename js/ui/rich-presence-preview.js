@@ -10,25 +10,28 @@ function addLookups(t) {
   );
 }
 
+/** @param {{ script: string, onLogicSelected?: ((logic: Logic) => void) | null }} props */
 export function HighlightedRichPresence({ script, onLogicSelected = null }) {
   if (!script) {
     return null;
   }
 
   // oxlint-disable-next-line react-hooks/rules-of-hooks
-  const ref = useRef(null);
+  const ref = useRef(/** @type {HTMLElement | null} */ (null));
   // oxlint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
-    const root = ref.current;
-    for (const elt of root.querySelectorAll(".link")) {
+    // React sets ref.current before effects run.
+    const root = /** @type {HTMLElement} */ (ref.current);
+    for (const elt of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(".link"))) {
       elt.onclick = (x) => {
+        // Built-in macros such as @Number have no definition to scroll to.
         document
           .getElementById(`def-${elt.innerText}`)
-          .scrollIntoView({ behavior: "smooth", block: "nearest" });
+          ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       };
     }
 
-    for (const elt of root.querySelectorAll(".logic")) {
+    for (const elt of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(".logic"))) {
       elt.onclick = (x) => {
         for (const e2 of root.querySelectorAll(".logic.selected")) {
           e2.classList.remove("selected");

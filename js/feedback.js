@@ -25,7 +25,7 @@ export const Feedback = Object.freeze({
 });
 
 /** @extends {Array<Issue>} */
-class IssueGroup extends Array {
+export class IssueGroup extends Array {
   /** @type {string | null} */
   label = null;
 
@@ -68,7 +68,7 @@ export class Assessment {
   constructor() {}
 
   #allissues() {
-    return [].concat(...this.issues);
+    return this.issues.flat();
   }
   status() {
     return Math.max(FeedbackSeverity.PASS, ...this.#allissues().map((x) => x.severity));
