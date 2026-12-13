@@ -203,6 +203,17 @@ describe("Util: assess_achievement", () => {
     }
   });
 
+  describe("given logic that compares a value to its Prior", () => {
+    it.each([
+      ["10 != Prior", ["BAD_PRIOR"], "0xH001234=10_10!=p0xH001234"],
+      ["10 = Prior", [], "0xH001234=10_10=p0xH001234"],
+    ])("given Mem = 10 and %s, flags %j", (_label, expected, logic) => {
+      const report = assess_achievement(makeAchievement({ logic }), game);
+
+      expect(collectFeedbackNames(report).filter((name) => name === "BAD_PRIOR")).toEqual(expected);
+    });
+  });
+
   describe("given logic that uses Delta", () => {
     it("given logic with no Delta at all, flags MISSING_DELTA", () => {
       const target = makeAchievement({ logic: "0xH001234=1_0xH005678=2" });
