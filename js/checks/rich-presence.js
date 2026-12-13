@@ -2,7 +2,9 @@ import { Fragment } from "react";
 import { ReqType } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
 import { get_rp_notes_issues } from "./logic-notes";
+/** @import { FeedbackRule } from "./issue" */
 
+/** @satisfies {Readonly<Record<string, FeedbackRule>>} */
 export const RichPresenceFeedback = Object.freeze({
   NO_DYNAMIC_RP: {
     type: "rp",

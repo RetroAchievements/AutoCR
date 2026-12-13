@@ -1,6 +1,7 @@
 import { RichPresence } from "./achievements";
 import { CODE_NOTE_TESTS, CodeNoteFeedback } from "./checks/code-notes";
 import { FeedbackSeverity } from "./checks/issue";
+/** @import { Issue } from "./checks/issue" */
 import { LEADERBOARD_TESTS, LOGIC_TESTS, LogicFeedback } from "./checks/logic";
 import { LogicNoteFeedback } from "./checks/logic-notes";
 import { RICH_PRESENCE_TESTS, RichPresenceFeedback } from "./checks/rich-presence";
@@ -23,9 +24,12 @@ export const Feedback = Object.freeze({
   ...LogicNoteFeedback,
 });
 
+/** @extends {Array<Issue>} */
 class IssueGroup extends Array {
+  /** @type {string | null} */
   label = null;
 
+  /** @param {string | null} [label] */
   constructor(label = null) {
     super();
     this.label = label;
@@ -33,6 +37,17 @@ class IssueGroup extends Array {
 
   add(x) {
     return this.push(x);
+  }
+
+  /** @param {(issue: Issue) => boolean} keep */
+  filterIssues(keep) {
+    const res = new IssueGroup(this.label);
+    for (const issue of this) {
+      if (keep(issue)) {
+        res.add(issue);
+      }
+    }
+    return res;
   }
 
   static fromTests(label, tests, param, game) {
@@ -47,6 +62,7 @@ class IssueGroup extends Array {
 }
 
 export class Assessment {
+  /** @type {IssueGroup[]} */
   issues = [];
   stats = {};
   constructor() {}

@@ -1,6 +1,8 @@
 import { ReqFlag, ReqType, ConditionFormatter, PartialAccess, toDisplayHex } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { FeedbackRule } from "./issue" */
 
+/** @satisfies {Readonly<Record<string, FeedbackRule>>} */
 export const LogicNoteFeedback = Object.freeze({
   MISSING_NOTE: {
     type: "codenotes",

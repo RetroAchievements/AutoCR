@@ -1,6 +1,8 @@
 import { analyze_title_case } from "../titlecase";
 import { FeedbackSeverity, Issue } from "./issue";
+/** @import { FeedbackRule } from "./issue" */
 
+/** @satisfies {Readonly<Record<string, FeedbackRule>>} */
 export const WritingFeedback = Object.freeze({
   TITLE_CASE: {
     type: "writing",
