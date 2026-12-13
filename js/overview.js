@@ -5,8 +5,10 @@ import { clearSelected, route_change } from "./ui/navigation";
 import { SidebarTabs } from "./ui/sidebar";
 import { game, reset_game } from "./ui/state";
 
-const sidebar = createRoot(document.getElementById("list-body"));
+const sidebar = createRoot(/** @type {HTMLElement} */ (document.getElementById("list-body")));
 const filePicker = /** @type {HTMLInputElement} */ (document.getElementById("file-picker"));
+const gameIdInput = /** @type {HTMLInputElement} */ (document.getElementById("game-id"));
+const loadingOverlay = /** @type {HTMLElement} */ (document.getElementById("loading-overlay"));
 
 // You can point to your own local middleware with ?middleware=http://localhost:3000.
 const MIDDLEWARE_URL = (
@@ -18,17 +20,19 @@ function reset_loaded(id) {
   clearSelected();
 }
 
-document.getElementById("unload-set").addEventListener("click", () => {
+/** @type {HTMLElement} */ (document.getElementById("unload-set")).addEventListener("click", () => {
   history.pushState(null, "", location.pathname + location.search);
   location.reload();
 });
 
 const submit_gameid = () => {
-  location.hash =
-    "#!/game/" + /** @type {HTMLInputElement} */ (document.getElementById("game-id")).value;
+  location.hash = "#!/game/" + gameIdInput.value;
 };
-document.getElementById("load-game-id").addEventListener("click", submit_gameid);
-document.getElementById("game-id").addEventListener("keyup", ({ key }) => {
+/** @type {HTMLElement} */ (document.getElementById("load-game-id")).addEventListener(
+  "click",
+  submit_gameid,
+);
+gameIdInput.addEventListener("keyup", ({ key }) => {
   if (key === "Enter") {
     submit_gameid();
   }
@@ -48,7 +52,7 @@ document.ondragenter = __noop;
 
 document.ondrop = function (event) {
   event.preventDefault();
-  load_files(event.dataTransfer.files);
+  load_files(/** @type {DataTransfer} */ (event.dataTransfer).files);
 };
 
 document.onkeydown = function (event) {
@@ -96,23 +100,23 @@ function load_files(fileList) {
 
     const reader = new FileReader();
     if (file.name.endsWith("-Notes.json")) {
-      reader.onload = function (event) {
-        game.addCodeNotes(JSON.parse(/** @type {string} */ (event.target.result)));
+      reader.onload = function () {
+        game.addCodeNotes(JSON.parse(/** @type {string} */ (reader.result)));
         update();
       };
     } else if (file.name.endsWith(".json")) {
-      reader.onload = function (event) {
-        game.addAchievementSet(JSON.parse(/** @type {string} */ (event.target.result)));
+      reader.onload = function () {
+        game.addAchievementSet(JSON.parse(/** @type {string} */ (reader.result)));
         update();
       };
     } else if (file.name.endsWith("-Rich.txt")) {
-      reader.onload = function (event) {
-        game.addRichPresence(event.target.result);
+      reader.onload = function () {
+        game.addRichPresence(/** @type {string} */ (reader.result));
         update();
       };
     } else if (file.name.endsWith("-User.txt")) {
-      reader.onload = function (event) {
-        game.addUserFile(event.target.result);
+      reader.onload = function () {
+        game.addUserFile(/** @type {string} */ (reader.result));
         update();
       };
     }
@@ -142,7 +146,7 @@ function main(event) {
 
         // Keep the previous ID until the pack arrives and sets the new one.
         reset_loaded(game.id);
-        document.getElementById("loading-overlay").classList.add("shown");
+        loadingOverlay.classList.add("shown");
         fetch(`${MIDDLEWARE_URL}/pack/${parts[2]}`)
           .then((response) => {
             if (!response.ok) {
@@ -158,7 +162,7 @@ function main(event) {
             console.error("Error fetching data:", error);
           })
           .finally(() => {
-            document.getElementById("loading-overlay").classList.remove("shown");
+            loadingOverlay.classList.remove("shown");
           });
         return;
     }

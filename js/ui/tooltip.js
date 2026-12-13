@@ -1,5 +1,14 @@
 import { createPortal } from "react-dom";
 import { useEffect, useState, useRef, useLayoutEffect } from "react";
+/** @import { ReactNode } from "react" */
+
+/**
+ * @typedef {object} TooltipState
+ * @property {boolean} visible
+ * @property {ReactNode} content
+ * @property {DOMRect | null} targetRect
+ * @property {boolean} isExiting
+ */
 
 export const TooltipManager = {
   // Phase 1: Grace period before closing starts (allows moving mouse to tooltip)
@@ -7,17 +16,22 @@ export const TooltipManager = {
   // Phase 2: Duration of the fade-out animation (Must match CSS)
   ANIMATION_MS: 150,
 
+  /** @type {TooltipState} */
   state: {
     visible: false,
     content: null,
     targetRect: null,
     isExiting: false, // Tracks if we are currently animating out
   },
+  /** @type {((state: TooltipState) => void)[]} */
   listeners: [],
 
+  /** @type {Timer | null} */
   timer: null, // Timer for the HIDE_DELAY
+  /** @type {Timer | null} */
   exitTimer: null, // Timer for the ANIMATION
 
+  /** @param {(state: TooltipState) => void} listener */
   subscribe(listener) {
     this.listeners.push(listener);
     return () => {
@@ -29,6 +43,10 @@ export const TooltipManager = {
     this.listeners.forEach((l) => l(this.state));
   },
 
+  /**
+   * @param {ReactNode} content
+   * @param {DOMRect} targetRect
+   */
   show(content, targetRect) {
     // Cancel any pending hide or exit timers
     this.cancelHide();
@@ -95,7 +113,7 @@ export function GlobalTooltip() {
     arrowOffset: 0,
   });
 
-  const tooltipRef = useRef(null);
+  const tooltipRef = useRef(/** @type {HTMLDivElement | null} */ (null));
 
   useEffect(() => {
     return TooltipManager.subscribe(setState);

@@ -708,7 +708,7 @@ const BASIC_LOGIC_TESTS = [
   check_uuo_addhits,
 ];
 
-export const LOGIC_TESTS = [].concat([check_deltas, check_oca], BASIC_LOGIC_TESTS);
+export const LOGIC_TESTS = [check_deltas, check_oca, ...BASIC_LOGIC_TESTS];
 
 // Leaderboard component tags in check order.
 export const LEADERBOARD_TESTS = {

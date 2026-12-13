@@ -9,20 +9,22 @@ import { AchievementSetOverview } from "./set-overview";
 import { game } from "./state";
 import { GlobalTooltip } from "./tooltip";
 
-const container = createRoot(document.getElementById("info-container"));
+const container = createRoot(
+  /** @type {HTMLElement} */ (document.getElementById("info-container")),
+);
 
 // CSS class for each FeedbackSeverity value, in order.
 const SEVERITY_TO_CLASS = ["pass", "info", "warn", "fail", "fail"];
 
 function selectTab(tab) {
-  const ASSETLIST = document.getElementById("asset-list");
+  const ASSETLIST = /** @type {HTMLElement} */ (document.getElementById("asset-list"));
   for (const x of ASSETLIST.getElementsByClassName("selected")) {
     x.classList.remove("selected");
   }
   tab.classList.add("selected");
 
   scrollTo(tab);
-  document.getElementById("asset-info").scrollTop = 0;
+  /** @type {HTMLElement} */ (document.getElementById("asset-info")).scrollTop = 0;
 }
 
 function show_overview(e, node) {
@@ -106,7 +108,9 @@ function AchievementTabs() {
   }
 
   // preload all images
-  new Image().src = game.set.icon;
+  if (game.set.icon) {
+    new Image().src = game.set.icon;
+  }
   for (const ach of achievements) {
     new Image().src = ach.badge;
   }

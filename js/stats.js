@@ -1,5 +1,6 @@
 import { BitProficiency, PAUSERESET, ReqFlag, ReqType, MemSize, Logic } from "./logic";
 import { Leaderboard, AssetState } from "./achievements";
+/** @import { Achievement } from "./achievements" */
 
 export function generate_logic_stats(logic) {
   const stats = {};
@@ -112,7 +113,7 @@ export function generate_logic_stats(logic) {
   ));
   for (const req of flat) {
     if (smod.has(req.op)) {
-      smod.set(req.op, smod.get(req.op) + 1);
+      smod.set(req.op, /** @type {number} */ (smod.get(req.op)) + 1);
     }
   }
 
@@ -258,14 +259,17 @@ export function generate_set_stats(game) {
     Object.values(AssetState).map((x) => [x, 0]),
   ));
   for (const ach of achievements) {
-    achstate.set(ach.state, achstate.get(ach.state) + 1);
+    achstate.set(ach.state, /** @type {number} */ (achstate.get(ach.state)) + 1);
   }
 
   const achtype = (stats.achievement_type = new Map(
-    ["", "progression", "win_condition", "missable"].map((x) => [x, []]),
+    ["", "progression", "win_condition", "missable"].map((x) => [
+      x,
+      /** @type {Achievement[]} */ ([]),
+    ]),
   ));
   for (const ach of achievements) {
-    achtype.get(ach.achtype ?? "").push(ach);
+    /** @type {Achievement[]} */ (achtype.get(ach.achtype ?? "")).push(ach);
   }
 
   // points total and average
@@ -297,16 +301,21 @@ export function generate_set_stats(game) {
   stats.using_remember_recall = achievements.filter((ach) => ach.feedback.stats.remember_recall);
 
   // count of achievements using each flag type
-  stats.using_flag = new Map(Object.values(ReqFlag).map((x) => [x, new Set()]));
+  stats.using_flag = new Map(
+    Object.values(ReqFlag).map((x) => [
+      x,
+      /** @type {Set<Achievement | Leaderboard>} */ (new Set()),
+    ]),
+  );
   for (const ach of achievements) {
     for (const flag of ach.feedback.stats.unique_flags) {
-      stats.using_flag.get(flag).add(ach);
+      /** @type {Set<Achievement | Leaderboard>} */ (stats.using_flag.get(flag)).add(ach);
     }
   }
   for (const lb of leaderboards) {
     for (const block of ["STA", "CAN", "SUB", "VAL"]) {
       for (const flag of lb.feedback.stats[block].unique_flags) {
-        stats.using_flag.get(flag).add(lb);
+        /** @type {Set<Achievement | Leaderboard>} */ (stats.using_flag.get(flag)).add(lb);
       }
     }
   }

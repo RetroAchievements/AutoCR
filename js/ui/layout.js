@@ -42,7 +42,7 @@ export function initAutoCRSidebarLayout() {
     splitter.className = "resizer-x";
 
     // Insert between sidebar and main info
-    assetList.parentNode.insertBefore(splitter, assetInfo);
+    /** @type {ParentNode} */ (assetList.parentNode).insertBefore(splitter, assetInfo);
 
     let isDragging = false;
     splitter.addEventListener("mousedown", (e) => {

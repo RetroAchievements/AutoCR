@@ -1,4 +1,5 @@
 /* oxlint-disable react/static-components */
+/** @import { ReactNode } from "react" */
 import { useEffect, useRef, Fragment } from "react";
 import { AssetState } from "../achievements";
 import { ReqFlag, toDisplayHex } from "../logic";
@@ -17,7 +18,7 @@ function ChartCanvas({ setup }) {
 export function AchievementSetOverview() {
   const feedback = game.set.feedback;
   // oxlint-disable-next-line no-unused-vars
-  const feedback_targets = new Set([].concat(...feedback.issues).map((x) => x.target));
+  const feedback_targets = new Set(feedback.issues.flat().map((x) => x.target));
   const stats = feedback.stats;
 
   function AverageFeedback() {
@@ -125,6 +126,7 @@ export function AchievementSetOverview() {
       assetgroup.every((asset) => asset.feedback.pass()),
     );
 
+  /** @type {ReactNode} */
   let setNotReady = null;
   if (!isSetReady && !achievements.some((ach) => ach.state === AssetState.CORE)) {
     setNotReady = (

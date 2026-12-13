@@ -2,15 +2,20 @@ import { Fragment } from "react";
 import { Achievement, Leaderboard } from "../achievements";
 import { scrollTo, jump_to_asset } from "./navigation";
 import { game } from "./state";
+/** @import { ReactNode } from "react" */
+/** @import { Console } from "../achievements" */
+/** @import { Issue } from "../checks/issue" */
+/** @import { IssueGroup } from "../feedback" */
 
 export async function copy_to_clipboard(text) {
   try {
     await navigator.clipboard.writeText(text);
   } catch (error) {
-    console.error(error.message);
+    console.error(/** @type {Error} */ (error).message);
   }
 }
 
+/** @param {{ console?: Console | null }} props */
 export function ConsoleIcon({ console = null }) {
   if (console == null) {
     console = game.set.console;
@@ -48,6 +53,7 @@ export function KeywordList({ list, sorted = true }) {
   );
 }
 
+/** @param {{ issues?: Issue[] }} props */
 function IssueList({ issues = [] }) {
   if (issues.length === 0) {
     return null;
@@ -89,6 +95,7 @@ function IssueList({ issues = [] }) {
   );
 }
 
+/** @param {{ issues?: Issue[], label?: string | null }} props */
 function SubFeedback({ issues = [], label = "" }) {
   if (issues.length === 0) {
     return null;
@@ -101,6 +108,7 @@ function SubFeedback({ issues = [], label = "" }) {
   );
 }
 
+/** @param {{ issues?: IssueGroup[] }} props */
 export function AssetFeedback({ issues = [] }) {
   if (!issues.some((x) => x.length > 0)) {
     return null;
@@ -115,6 +123,7 @@ export function AssetFeedback({ issues = [] }) {
   );
 }
 
+/** @param {{ href?: string | null }} props */
 export function SetBadge({ href = null }) {
   return (
     <a href={href ? href : `https://retroachievements.org/game/${game.id}`}>
@@ -149,9 +158,11 @@ export function LinkedAchievementBadge({ ach, className = "" }) {
 }
 
 export function AssetCard({ asset, warn }) {
+  /** @type {ReactNode} */
   let body = null;
   // oxlint-disable-next-line @nkzw/no-instanceof
   if (asset instanceof Achievement) {
+    /** @type {ReactNode} */
     let icon = null;
     if (asset.achtype === "progression") {
       icon = <span title="progression">✅</span>;

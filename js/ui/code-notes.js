@@ -1,3 +1,5 @@
+/** @import { IssueGroup } from "../feedback" */
+/** @import { CodeNote } from "../achievements" */
 import { useState, Fragment } from "react";
 import { Achievement, Leaderboard } from "../achievements";
 import { toDisplayHex } from "../logic";
@@ -6,7 +8,10 @@ import { ConsoleIcon, AssetFeedback, SetBadge } from "./shared";
 import { game } from "./state";
 import { TooltipManager } from "./tooltip";
 
-function CodeNotesTable({ notes = [], issues = [] }) {
+function CodeNotesTable({
+  notes = /** @type {CodeNote[]} */ ([]),
+  issues: issueGroups = /** @type {IssueGroup[]} */ ([]),
+}) {
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function LinkToAsset({ asset }) {
     const handleclick = (e) => {
@@ -42,7 +47,7 @@ function CodeNotesTable({ notes = [], issues = [] }) {
     }
   }
 
-  issues = [].concat(...issues);
+  const issues = issueGroups.flat();
   return (
     <div className="data-table">
       <table className="code-notes">
@@ -127,7 +132,7 @@ function CodeNotesTable({ notes = [], issues = [] }) {
 
 export function CodeNotesOverview() {
   const feedback = game.notes.feedback;
-  const feedback_targets = new Set([].concat(...feedback.issues).map((x) => x.target));
+  const feedback_targets = new Set(feedback.issues.flat().map((x) => x.target));
   const stats = feedback.stats;
 
   const authors = new Set(game.notes.map((note) => note.author));
