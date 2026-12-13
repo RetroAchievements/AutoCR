@@ -617,9 +617,7 @@ export class ConditionFormatter {
     if (!operand?.isMemory()) {
       return true;
     }
-    const note = ConditionFormatter.getEffectiveNote(notesLookup, operand.value);
-    // A root array may contain pointers even though the root itself is not a pointer.
-    return note?.noteNodes[0]?.kind === NoteKind.VALUE;
+    return ConditionFormatter.resolveNote(notesLookup, operand.value)?.node.kind === NoteKind.VALUE;
   }
 
   // Helper to resolve "refer to $0x..." redirects

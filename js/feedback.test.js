@@ -442,13 +442,14 @@ describe("Util: inferred pointer feedback", () => {
 });
 
 describe("Util: indexed pointer notes", () => {
-  /** @type {[string | null, boolean, number][]} */
+  /** @type {[string | null, boolean, number, string][]} */
   const cases = [
-    ["[32-bit] Slot", true, 0],
-    ["[32-bit] Slot", false, 1],
-    [null, true, 2],
+    ["[32-bit] Slot", true, 0, "000100"],
+    ["[32-bit] Slot", false, 1, "000100"],
+    [null, true, 2, "000100"],
+    ["[4x4 bytes] Slots\n|0x00: [32-bit] Slot", true, 0, "000104"],
   ];
-  for (const [indexNote, leafNote, missing] of cases) {
+  for (const [indexNote, leafNote, missing, indexAddress] of cases) {
     it(`checks the indexed chain with ${indexNote ?? "no index note"} and leaf note ${leafNote}`, () => {
       if (indexNote) {
         game.notes.add(new CodeNote(0x100, indexNote));
@@ -456,7 +457,7 @@ describe("Util: indexed pointer notes", () => {
       game.notes.add(
         new CodeNote(0x2000, `[32-bit pointer] Player${leafNote ? "\n+0x04: [8-bit] State" : ""}`),
       );
-      const target = makeAchievement({ logic: "I:0xX000100*4_I:0xX002000_0xH000004=1" });
+      const target = makeAchievement({ logic: `I:0xX${indexAddress}*4_I:0xX002000_0xH000004=1` });
       const issues = collectFeedbackNames(assess_achievement(target, game));
       expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing);
       const alias = ConditionFormatter.resolveAlias(
