@@ -3,29 +3,17 @@
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { useEffect, useState, useRef, useLayoutEffect, useMemo, Fragment } from "react";
+import { Achievement, AssetState, Leaderboard } from "./achievements";
 import {
-  Achievement,
-  AchievementSet,
-  CodeNoteSet,
-  RichPresence,
-  CodeNote,
-  AssetState,
-  Leaderboard,
-} from "./achievements";
-import {
-  assess_code_notes,
-  assess_achievement,
-  assess_leaderboard,
-  assess_rich_presence,
-  assess_set,
+  assess_game,
   SEVERITY_TO_CLASS,
   Feedback,
   FeedbackSeverity,
   toDisplayHex,
 } from "./feedback";
+import { Game } from "./game";
 import { Logic, ReqFlag, ConditionFormatter, ReqType, MemSize } from "./logic";
 import { LogicExplainer } from "./explainer";
-import { current, get_game_title } from "./state";
 
 const sidebar = createRoot(document.getElementById("list-body"));
 const container = createRoot(document.getElementById("info-container"));
@@ -57,10 +45,10 @@ function selectTab(tab) {
   document.getElementById("asset-info").scrollTop = 0;
 }
 
-function reset_loaded() {
-  current.set = new AchievementSet();
-  current.notes = new CodeNoteSet();
-  current.rp = null;
+let game = new Game();
+
+function reset_loaded(id) {
+  game = new Game(id);
   clearSelected();
 }
 
@@ -132,31 +120,30 @@ function load_files(fileList) {
   for (const file of fileList) {
     const idregex = file.name.match(/^(\d+)/);
     const thisid = +idregex[1];
-    if (thisid !== current.id) {
-      current.id = thisid;
-      reset_loaded();
+    if (thisid !== game.id) {
+      reset_loaded(thisid);
     }
 
     const reader = new FileReader();
     if (file.name.endsWith("-Notes.json")) {
       reader.onload = function (event) {
-        const data = JSON.parse(event.target.result);
-        load_code_notes(data);
+        game.addCodeNotes(JSON.parse(event.target.result));
+        update();
       };
     } else if (file.name.endsWith(".json")) {
       reader.onload = function (event) {
-        const data = JSON.parse(event.target.result);
-        load_achievement_set(data);
+        game.addAchievementSet(JSON.parse(event.target.result));
+        update();
       };
     } else if (file.name.endsWith("-Rich.txt")) {
       reader.onload = function (event) {
-        const data = event.target.result;
-        load_rich_presence(data, true);
+        game.addRichPresence(event.target.result);
+        update();
       };
     } else if (file.name.endsWith("-User.txt")) {
       reader.onload = function (event) {
-        const data = event.target.result;
-        load_user_file(data);
+        game.addUserFile(event.target.result);
+        update();
       };
     }
     reader.readAsText(file);
@@ -405,12 +392,12 @@ function OperandCells({
     // 1. MEMORY TYPE
     if (operand.type.addr) {
       let displayValue = null;
-      if (showAliases && current.notes) {
+      if (showAliases) {
         const alias = ConditionFormatter.resolveAlias(
           operand.value,
           group,
           rowIndex,
-          current.notes,
+          game.notes,
           null,
         );
         if (alias) {
@@ -437,7 +424,7 @@ function OperandCells({
         displayValue = memaddr;
       }
 
-      const note_text = current.notes.get_text(operand.value, chainInfo);
+      const note_text = game.notes.get_text(operand.value, chainInfo);
 
       if (!skipNote && note_text) {
         return (
@@ -464,7 +451,6 @@ function OperandCells({
         showAliases &&
         contextOperand &&
         contextOperand.type.addr &&
-        current.notes &&
         operand.value !== undefined &&
         operand.value !== null
       ) {
@@ -472,7 +458,7 @@ function OperandCells({
           operand.value,
           contextOperand.value,
           contextOperand.size,
-          current.notes,
+          game.notes,
           chainInfo,
         );
 
@@ -563,8 +549,7 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
           // Do not add the Index to the chain context, so the Base (next line) resolves as a direct address.
           const isArrayIndexing =
             chain_context.length === 0 &&
-            (!req.lhs.type.addr ||
-              !ConditionFormatter.getEffectiveNote(current.notes, req.lhs.value));
+            (!req.lhs.type.addr || !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value));
 
           if (!isArrayIndexing) {
             if (chain_context.length === 0 && req.lhs.type.addr) {
@@ -731,8 +716,8 @@ function LogicTable({ logic, issues = [], isHex = null, toggleHex = null }) {
 }
 
 function ConsoleIcon({ console = null }) {
-  if (console == null && current.set) {
-    console = current.set.console;
+  if (console == null) {
+    console = game.set.console;
   }
   if (console == null) {
     return null;
@@ -921,13 +906,11 @@ function AssetFeedback({ issues = [] }) {
 
 function SetBadge({ href = null }) {
   return (
-    <a href={href ? href : `https://retroachievements.org/game/${current.id}`}>
+    <a href={href ? href : `https://retroachievements.org/game/${game.id}`}>
       <img
         className="icon float-left"
         src={
-          current.set && current.set.icon
-            ? current.set.icon
-            : "https://media.retroachievements.org/Images/000001.png"
+          game.set.icon ? game.set.icon : "https://media.retroachievements.org/Images/000001.png"
         }
       />
     </a>
@@ -1263,7 +1246,7 @@ function ChartCanvas({ setup }) {
 }
 
 function AchievementSetOverview() {
-  const feedback = current.set.feedback;
+  const feedback = game.set.feedback;
   // oxlint-disable-next-line no-unused-vars
   const feedback_targets = new Set([].concat(...feedback.issues).map((x) => x.target));
   const stats = feedback.stats;
@@ -1287,12 +1270,12 @@ function AchievementSetOverview() {
 
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function CodeNotesInfo() {
-    if (current.notes.length === 0) {
+    if (game.notes.length === 0) {
       return null;
     }
     // oxlint-disable-next-line no-unused-vars
-    const notestats = current.notes.feedback.stats;
-    const setstats = current.set.feedback.stats;
+    const notestats = game.notes.feedback.stats;
+    const setstats = game.set.feedback.stats;
     return (
       <>
         <li>Code Notes:</li>
@@ -1325,10 +1308,10 @@ function AchievementSetOverview() {
 
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function RichPresenceInfo() {
-    if (!current.rp || !current.rp.feedback) {
+    if (!game.rp) {
       return null;
     }
-    const stats = current.rp.feedback.stats;
+    const stats = game.rp.feedback.stats;
     return (
       <>
         <li>Rich Presence:</li>
@@ -1357,8 +1340,8 @@ function AchievementSetOverview() {
     );
   }
 
-  const achievements = current.set.getAchievements();
-  const leaderboards = current.set.getLeaderboards();
+  const achievements = game.set.getAchievements();
+  const leaderboards = game.set.getLeaderboards();
 
   const set_contents = [
     [achievements.length, "achievement"],
@@ -1366,9 +1349,9 @@ function AchievementSetOverview() {
   ];
 
   let isSetReady = true;
-  isSetReady &= current.set?.feedback?.pass();
-  isSetReady &= current.notes?.feedback?.pass();
-  isSetReady &= current.rp?.feedback?.pass();
+  isSetReady &= game.set.feedback.pass();
+  isSetReady &= game.notes.feedback.pass();
+  isSetReady &= game.rp?.feedback?.pass();
   isSetReady &= [achievements, leaderboards].every((assetgroup) =>
     assetgroup.every((asset) => asset.feedback.pass()),
   );
@@ -1393,7 +1376,7 @@ function AchievementSetOverview() {
           <ConsoleIcon />
         </div>
         <SetBadge />
-        <h1 id="asset-title">{get_game_title()}</h1>
+        <h1 id="asset-title">{game.set.title}</h1>
         <p>
           Set contains{" "}
           {set_contents
@@ -1541,11 +1524,11 @@ function has_issue(assets, warn) {
 }
 
 function CodeReviewOverview() {
-  const feedback = current.set.feedback;
+  const feedback = game.set.feedback;
   const stats = feedback.stats;
 
-  const achievements = current.set.getAchievements();
-  const leaderboards = current.set.getLeaderboards();
+  const achievements = game.set.getAchievements();
+  const leaderboards = game.set.getLeaderboards();
 
   const all_assets = [...achievements, ...leaderboards];
   const all_stats = [
@@ -1594,12 +1577,12 @@ function CodeReviewOverview() {
     "",
     "",
     "",
-    current.notes.some((note) => note.type != null && note.type !== MemSize.BYTE) ? "" : 0,
-    current.notes.some((note) => note.note.match(/bit\s?[0-7]/g) != null) ? 1 : 0,
+    game.notes.some((note) => note.type != null && note.type !== MemSize.BYTE) ? "" : 0,
+    game.notes.some((note) => note.note.match(/bit\s?[0-7]/g) != null) ? 1 : 0,
     "",
-    current.notes.some((note) => note.isProbablePointer()) ? 1 : "-",
+    game.notes.some((note) => note.isProbablePointer()) ? 1 : "-",
     "",
-    current.notes.feedback.issues.some((g) =>
+    game.notes.feedback.issues.some((g) =>
       g.some((issue) => issue.type === "codenotes" && issue.severity > FeedbackSeverity.INFO),
     )
       ? 0
@@ -1630,7 +1613,7 @@ function CodeReviewOverview() {
       : has_issue(all_assets, [Feedback.PAUSELOCK_NO_RESET])
         ? 0
         : 1,
-    (current.rp?.display.length === 1 ? 0 : 0.5) + (current.rp?.lookups.size === 0 ? 0 : 0.5),
+    (game.rp?.display.length === 1 ? 0 : 0.5) + (game.rp?.lookups.size === 0 ? 0 : 0.5),
     !leaderboards.length ? "-" : 1,
     pOCA ? (-pOCA).toFixed(1) : "",
     "",
@@ -1737,7 +1720,7 @@ function CodeReviewOverview() {
           <ConsoleIcon />
         </div>
         <SetBadge />
-        <h1 id="asset-title">{get_game_title()}</h1>
+        <h1 id="asset-title">{game.set.title}</h1>
         <div className="float-right">
           <button onClick={(e) => copy_to_clipboard(review_row.join("\t"))} type="button">
             Review Data
@@ -1985,7 +1968,7 @@ function CodeReviewOverview() {
           />
         </ul>
         <h1>Badge Grid</h1>
-        <BadgeGrid set={current.set} />
+        <BadgeGrid set={game.set} />
       </div>
     </>
   );
@@ -2012,7 +1995,7 @@ function CodeNotesTable({ notes = [], issues = [] }) {
       return (
         <>
           🏆{" "}
-          <a href={`#!/game/${current.id}${route}`} onClick={handleclick}>
+          <a href={`#!/game/${game.id}${route}`} onClick={handleclick}>
             {asset.title}
           </a>
         </>
@@ -2022,7 +2005,7 @@ function CodeNotesTable({ notes = [], issues = [] }) {
       return (
         <>
           📊{" "}
-          <a href={`#!/game/${current.id}${route}`} onClick={handleclick}>
+          <a href={`#!/game/${game.id}${route}`} onClick={handleclick}>
             {asset.title}
           </a>
         </>
@@ -2116,11 +2099,11 @@ function CodeNotesTable({ notes = [], issues = [] }) {
 }
 
 function CodeNotesOverview() {
-  const feedback = current.notes.feedback;
+  const feedback = game.notes.feedback;
   const feedback_targets = new Set([].concat(...feedback.issues).map((x) => x.target));
   const stats = feedback.stats;
 
-  const authors = new Set(current.notes.map((note) => note.author));
+  const authors = new Set(game.notes.map((note) => note.author));
   const [authState, setAuthState] = useState(
     Object.fromEntries([...authors].map((a) => [a, true])),
   );
@@ -2128,7 +2111,7 @@ function CodeNotesOverview() {
   const [hideUnused, setHideUnused] = useState(false);
   const [hideUsed, setHideUsed] = useState(false);
 
-  let displaynotes = current.notes.filter((note) => authState[note.author]);
+  let displaynotes = game.notes.filter((note) => authState[note.author]);
   if (warnsOnly) {
     displaynotes = displaynotes.filter((note) => feedback_targets.has(note));
   }
@@ -2148,12 +2131,12 @@ function CodeNotesOverview() {
         <div className="float-right">
           <ConsoleIcon />
         </div>
-        <SetBadge href={`https://retroachievements.org/codenotes.php?g=${current.id}`} />
-        <h1 id="asset-title">{get_game_title()}</h1>
+        <SetBadge href={`https://retroachievements.org/codenotes.php?g=${game.id}`} />
+        <h1 id="asset-title">{game.set.title}</h1>
         <ul className="list-inside">
           <li>
-            <a href={`https://retroachievements.org/codenotes.php?g=${current.id}`}>
-              {current.notes.length} code notes
+            <a href={`https://retroachievements.org/codenotes.php?g=${game.id}`}>
+              {game.notes.length} code notes
             </a>{" "}
             <></>
             by {authors.size} author(s):{" "}
@@ -2209,14 +2192,14 @@ function CodeNotesOverview() {
       <button
         className="float-right"
         onClick={() => {
-          let delnotes = `1.0.0.0\n${get_game_title()}\n`;
+          let delnotes = `1.0.0.0\n${game.set.title}\n`;
           for (const note of displaynotes) {
             delnotes += `N0:${toDisplayHex(note.addr)}:""\n`;
           }
 
           const e = document.createElement("a");
           e.setAttribute("href", "data:text/plaincharset=utf-8," + encodeURIComponent(delnotes));
-          e.setAttribute("download", `${current.id}-User.txt`);
+          e.setAttribute("download", `${game.id}-User.txt`);
 
           e.style.display = "none";
           document.body.append(e);
@@ -2747,7 +2730,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
         >
           <div className="rarp-panel-header">Live Preview Panel</div>
           <div className="rarp-panel-content">
-            <RARPLivePreview displayString={ds} script={current.rp} />
+            <RARPLivePreview displayString={ds} script={game.rp} />
           </div>
         </div>
       </div>
@@ -2934,8 +2917,8 @@ function RPAssetFeedback({ issues, onIssueClick }) {
 }
 
 function RichPresenceOverview() {
-  const feedback = current.rp.feedback;
-  const script = current.rp;
+  const feedback = game.rp.feedback;
+  const script = game.rp;
 
   const [viewMode, setViewMode] = useState(() => localStorage.getItem("pref-rpViewMode") || "rarp");
   const [selectedItem, setSelectedItem] = useState({
@@ -3140,7 +3123,7 @@ function RichPresenceOverview() {
         </div>
         <SetBadge />
         <h1 id="asset-title" style={{ margin: "0 0 8px 0" }}>
-          {get_game_title()}
+          {game.set.title}
         </h1>
         <div style={{ fontStyle: "italic", color: "#888", fontSize: "13px", lineHeight: "1.4" }}>
           <div>{lookupCount} Lookups</div>
@@ -3199,7 +3182,7 @@ function RichPresenceOverview() {
   );
 }
 
-function BadgeGrid({ set = current.set }) {
+function BadgeGrid({ set = game.set }) {
   const PADDING = 10;
   const ROWLEN = 10;
   const achs = set.getAchievements();
@@ -3427,10 +3410,7 @@ function BadgeGrid({ set = current.set }) {
 }
 
 function SetOverviewTab() {
-  if (current.set == null) {
-    return null;
-  }
-  const warn = SEVERITY_TO_CLASS[current.set.feedback.status()];
+  const warn = SEVERITY_TO_CLASS[game.set.feedback.status()];
   return (
     <tr
       className={`asset-row ${warn}`}
@@ -3444,9 +3424,6 @@ function SetOverviewTab() {
 }
 
 function CodeReviewTab() {
-  if (current.set == null) {
-    return null;
-  }
   return (
     <tr
       className={`asset-row`}
@@ -3460,10 +3437,10 @@ function CodeReviewTab() {
 }
 
 function CodeNotesTab() {
-  if (current.notes.length === 0) {
+  if (game.notes.length === 0) {
     return null;
   }
-  const warn = SEVERITY_TO_CLASS[current.notes.feedback.status()];
+  const warn = SEVERITY_TO_CLASS[game.notes.feedback.status()];
   return (
     <tr
       className={`asset-row ${warn}`}
@@ -3477,10 +3454,10 @@ function CodeNotesTab() {
 }
 
 function RichPresenceTab() {
-  if (!current.rp || current.rp.displayStrings.length === 0) {
+  if (!game.rp || game.rp.displayStrings.length === 0) {
     return null;
   }
-  const warn = SEVERITY_TO_CLASS[current.rp.feedback.status()];
+  const warn = SEVERITY_TO_CLASS[game.rp.feedback.status()];
   return (
     <tr
       className={`asset-row ${warn}`}
@@ -3494,13 +3471,13 @@ function RichPresenceTab() {
 }
 
 function AchievementTabs() {
-  let achievements = current.set.getAchievements();
+  let achievements = game.set.getAchievements();
   if (achievements.length === 0) {
     return null;
   }
 
   // preload all images
-  new Image().src = current.set.icon;
+  new Image().src = game.set.icon;
   for (const ach of achievements) {
     new Image().src = ach.badge;
   }
@@ -3533,7 +3510,7 @@ function AchievementTabs() {
 }
 
 function LeaderboardTabs() {
-  let leaderboards = current.set.getLeaderboards();
+  let leaderboards = game.set.getLeaderboards();
   if (leaderboards.length === 0) {
     return null;
   }
@@ -3591,64 +3568,18 @@ function show_overview(e, node) {
   selectTab(e.currentTarget);
 
   const route = e.currentTarget.getAttribute("data-route");
-  history.pushState({}, "", `#!/game/${current.id}${route}`);
+  history.pushState({}, "", `#!/game/${game.id}${route}`);
 }
 
 function update() {
-  // assess all code notes
-  current.notes.sort((a, b) => a.addr - b.addr);
-  assess_code_notes(current.notes);
-
-  // ensure that every achievement and leaderboard has been assessed
-  // don't assume they have already been processed, as code notes might be new
-  for (const ach of current.set.getAchievements()) {
-    assess_achievement(ach);
-  }
-  for (const lb of current.set.getLeaderboards()) {
-    assess_leaderboard(lb);
-  }
-
-  // assess rich presence
-  assess_rich_presence(current.rp);
-
-  // set assessment relies on other assessments for some stats,
-  // so this should always be the last assessment
-  assess_set(current.set);
+  // reassess everything, because newly loaded code notes can change any asset's feedback
+  assess_game(game);
 
   // re-render the sidebar with any newly-loaded assets
   sidebar.render(<SidebarTabs />);
 
   // change document title to match loaded game
-  document.title = "[AutoCR] " + (get_game_title() ?? "");
-}
-
-function load_achievement_set(json) {
-  current.set.addJSON(json);
-  if (json.RichPresencePatch) {
-    load_rich_presence(json.RichPresencePatch, false);
-  }
-  update();
-}
-
-function load_user_file(txt) {
-  current.set.addLocal(txt, current.notes);
-  update();
-}
-
-function load_code_notes(json) {
-  for (const obj of json) {
-    if (obj.Note) {
-      current.notes.add(new CodeNote(obj.Address, obj.Note, obj.User));
-    }
-  }
-  update();
-}
-
-function load_rich_presence(txt, from_file) {
-  if (!current.rp || from_file) {
-    current.rp = RichPresence.fromText(txt);
-  }
-  update();
+  document.title = "[AutoCR] " + (game.set.title ?? "");
 }
 
 function route_change() {
@@ -3659,11 +3590,11 @@ function route_change() {
   ) {
     case "ach":
     case "achievement":
-      jump_to_asset(current.set.achievements.get(+parts[4]));
+      jump_to_asset(game.set.achievements.get(+parts[4]));
       break;
     case "lb":
     case "leaderboard":
-      jump_to_asset(current.set.leaderboards.get(+parts[4]));
+      jump_to_asset(game.set.leaderboards.get(+parts[4]));
       break;
     case "notes":
     case "codenotes":
@@ -3690,11 +3621,12 @@ function main(event) {
     const parts = location.hash.toLowerCase().split("/");
     switch (parts[1]) {
       case "game":
-        if (Number(parts[2]) === current.id) {
+        if (Number(parts[2]) === game.id) {
           return route_change();
         }
 
-        reset_loaded();
+        // Keep the previous ID until the pack arrives and sets the new one.
+        reset_loaded(game.id);
         document.getElementById("loading-overlay").classList.add("shown");
         fetch(`${MIDDLEWARE_URL}/pack/${parts[2]}`)
           .then((response) => {
@@ -3704,16 +3636,7 @@ function main(event) {
             return response.json();
           })
           .then((data) => {
-            current.id = data.game?.GameId;
-            current.set.addJSON(data.game);
-            if (data.game.RichPresencePatch) {
-              load_rich_presence(data.game.RichPresencePatch, false);
-            }
-            for (const obj of data.notes) {
-              if (obj.Note) {
-                current.notes.add(new CodeNote(obj.Address, obj.Note, obj.User));
-              }
-            }
+            game.addServerPack(data);
             update();
           })
           .catch((error) => {
@@ -3838,7 +3761,7 @@ function LogicExplanation({ asset, groups, showDecimal = true }) {
     const { mainText, detailedInfo } = LogicExplainer.explainAsset(
       asset,
       groups,
-      current.notes,
+      game.notes,
       null,
       showDecimal, // Pass the prop to the explainer logic.
     );
@@ -3987,7 +3910,7 @@ let _testIndex = 0;
 function testAchievement(mem) {
   _testIndex += 1;
   const id = 9_000_000 + _testIndex;
-  current.set.achievements.set(
+  game.set.achievements.set(
     id,
     Achievement.fromJSON({
       ID: id,
@@ -4003,7 +3926,6 @@ function testAchievement(mem) {
   update();
 }
 
-reset_loaded();
 main();
 window.onhashchange = main;
 

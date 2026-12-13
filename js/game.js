@@ -1,0 +1,44 @@
+import { AchievementSet, CodeNote, CodeNoteSet, RichPresence } from "./achievements";
+
+// Everything loaded for one game.
+export class Game {
+  id;
+  set = new AchievementSet();
+  notes = new CodeNoteSet();
+  rp = null;
+
+  constructor(id = -1) {
+    this.id = id;
+  }
+
+  // Load a response from the middleware's /pack endpoint.
+  addServerPack(pack) {
+    this.id = pack.game.GameId;
+    this.addAchievementSet(pack.game);
+    this.addCodeNotes(pack.notes);
+  }
+
+  addAchievementSet(json) {
+    this.set.addJSON(json);
+    // A loaded rich presence file, or an earlier set's script, takes priority over this set's script.
+    if (json.RichPresencePatch) {
+      this.rp ??= RichPresence.fromText(json.RichPresencePatch);
+    }
+  }
+
+  addCodeNotes(json) {
+    for (const obj of json) {
+      if (obj.Note) {
+        this.notes.add(new CodeNote(obj.Address, obj.Note, obj.User));
+      }
+    }
+  }
+
+  addRichPresence(text) {
+    this.rp = RichPresence.fromText(text);
+  }
+
+  addUserFile(text) {
+    this.set.addLocal(text, this.notes);
+  }
+}
