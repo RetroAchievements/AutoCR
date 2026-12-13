@@ -1500,7 +1500,10 @@ class AsciiStringProcessor extends LogicProcessor {
     /** @param {number} idx */
     const getPointerFingerprint = (idx) => {
       const chain = ctx.buildChainInfo(idx);
-      if (chain.length === 0 || ConditionFormatter.isUnresolvedChain(chain)) {
+      if (ConditionFormatter.isUnresolvedChain(chain)) {
+        return null;
+      }
+      if (chain.length === 0) {
         return "";
       }
       const base = chain.find((x) => x.type === "base");
@@ -1544,7 +1547,7 @@ class AsciiStringProcessor extends LogicProcessor {
     let totalLinesConsumed = 1;
 
     let scan = index + 1;
-    while (scan < conditions.length) {
+    while (startFingerprint !== null && scan < conditions.length) {
       // SKIP: AddAddress lines (we assume they are setting up the next check)
       let skippedLines = 0;
       while (scan < conditions.length && conditions[scan].flag?.name === "AddAddress") {
@@ -1573,8 +1576,9 @@ class AsciiStringProcessor extends LogicProcessor {
         break;
       }
 
-      // Check if it belongs to the same Pointer (if applicable)
-      if (startFingerprint && getPointerFingerprint(scan) !== startFingerprint) {
+      // Consecutive offsets do not establish adjacency for an unresolved address.
+      const nextFingerprint = getPointerFingerprint(scan);
+      if (nextFingerprint === null || (startFingerprint && nextFingerprint !== startFingerprint)) {
         break;
       }
 

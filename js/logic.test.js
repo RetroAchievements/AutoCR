@@ -96,6 +96,20 @@ describe("computed AddAddress context", () => {
     expect(ConditionFormatter.getAddressChainForRow(group, 3, notes)).toEqual([]);
   });
 
+  it.each([
+    ["two computed reads", "I:0xX000100+0xX000300_", "I:0xX000200+0xX000300_"],
+    ["a direct then computed read", "", "I:0xX000200+0xX000300_"],
+    ["a computed then direct read", "I:0xX000100+0xX000300_", ""],
+  ])("does not group %s as one string", (_label, first, second) => {
+    const notes = new CodeNoteSet();
+    notes.add(new CodeNote(0x100, "[32-bit pointer] First"));
+    notes.add(new CodeNote(0x200, "[32-bit pointer] Second"));
+    notes.add(new CodeNote(0x300, "[32-bit] Offset"));
+    const text = explain(`${first}0xX000004=1145258561_${second}0xX000008=1212630597`, notes);
+    expect(text).not.toContain("ABCDEFGH");
+    expect(text).not.toContain("grouped");
+  });
+
   it("resolves a documented pointer with a constant mask", () => {
     const notes = new CodeNoteSet();
     notes.add(new CodeNote(0x100, "[32-bit pointer] Player\n+0x04: [8-bit] State"));
