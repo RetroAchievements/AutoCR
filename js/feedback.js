@@ -1307,6 +1307,9 @@ function* check_mismatch_notes(logic) {
   }
 }
 
+const INFERRED_POINTER_DETAIL =
+  "This note is interpreted as a pointer because of its plus-prefixed fields. If it describes adjacent data instead, use inline array/struct notation.";
+
 function* check_pointers(logic) {
   // check for pointer comparisons against a value that is non-zero
   for (const g of logic.groups) {
@@ -1325,8 +1328,13 @@ function* check_pointers(logic) {
         req.rhs.type === ReqType.VALUE &&
         req.rhs.value !== 0
       ) {
-        yield new Issue(Feedback.POINTER_COMPARISON, req);
-      } // TODO: provide better feedback
+        const detail = note.isInferredPointer() ? (
+          <ul>
+            <li>{INFERRED_POINTER_DETAIL}</li>
+          </ul>
+        ) : null;
+        yield new Issue(Feedback.POINTER_COMPARISON, req, detail);
+      }
     }
   }
 }
