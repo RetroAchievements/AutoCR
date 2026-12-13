@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -442,15 +442,14 @@ describe("Util: inferred pointer feedback", () => {
 });
 
 describe("Util: indexed pointer notes", () => {
-  /** @type {[string | null, boolean, number, string][]} */
-  const cases = [
+  test.each([
     ["[32-bit] Slot", true, 0, "000100"],
     ["[32-bit] Slot", false, 1, "000100"],
     [null, true, 2, "000100"],
     ["[4x4 bytes] Slots\n|0x00: [32-bit] Slot", true, 0, "000104"],
-  ];
-  for (const [indexNote, leafNote, missing, indexAddress] of cases) {
-    it(`checks the indexed chain with ${indexNote ?? "no index note"} and leaf note ${leafNote}`, () => {
+  ])(
+    "checks the indexed chain with index note %j and leaf note %s",
+    (indexNote, leafNote, missing, indexAddress) => {
       if (indexNote) {
         game.notes.add(new CodeNote(0x100, indexNote));
       }
@@ -472,8 +471,8 @@ describe("Util: indexed pointer notes", () => {
       } else {
         expect(alias).toBe("");
       }
-    });
-  }
+    },
+  );
 });
 
 describe("Util: assess_achievement title case", () => {
