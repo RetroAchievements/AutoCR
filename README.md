@@ -98,3 +98,11 @@ titlecaseconverter.com.
 Commits to `main` automatically deploy the repo root to [GitHub Pages](https://retroachievements.github.io/AutoCR/).
 
 The middleware currently deploys to Vercel. Changes to _server.js_ do not currently trigger a redeploy.
+
+## Contributing
+
+Please see our [Contribution Guidelines](docs/CONTRIBUTING.md).
+
+## License
+
+AutoCR is open-sourced software licensed under the [MIT License](LICENSE).
