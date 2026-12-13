@@ -74,7 +74,9 @@ const LOWERCASE_REASONS = new Map(
     ["is a preposition of four letters or fewer", SHORT_PREPOSITIONS],
     ["is a coordinating conjunction", COORDINATING_CONJUNCTIONS],
   ]
-    .flatMap(([reason, keys]) => [...keys].map((key) => [key, reason]))
+    .flatMap(([reason, keys]) =>
+      [...keys].map((key) => /** @type {[string, string]} */ ([key, reason])),
+    )
     .reverse(),
 );
 // Every other word is capitalized.
@@ -368,7 +370,9 @@ function decide_till_or_thru(title, i, prev, next) {
 // (title, i, prev, next) → decision.
 // prev and next are the neighboring words' lookup keys, or null at a clause boundary.
 const CONTEXT_RULES = new Map([
-  ...[...PARTICLES].map((p) => [p, decide_particle]),
+  ...[...PARTICLES].map(
+    (p) => /** @type {[string, typeof decide_particle]} */ ([p, decide_particle]),
+  ),
   ...Object.entries({
     // the letter in "Q&A", compounds ("A-Rank", "Type-A"), grades ("A+") and initials ("A. Wesker"); a title or
     // subtitle ending in "A" ("Plan A") is capitalized before this rule runs. Anywhere else it is the article: a

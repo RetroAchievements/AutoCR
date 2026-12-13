@@ -4,3 +4,4 @@ export const NoteKind = Object.freeze({
   POINTER: "pointer",
   ARRAY: "array",
 });
+/** @typedef {(typeof NoteKind)[keyof typeof NoteKind]} NoteKind */

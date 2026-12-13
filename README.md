@@ -69,11 +69,12 @@ http://localhost:8080?middleware=http://localhost:3000
 
 ## Local Checks
 
-[oxfmt](https://oxc.rs/docs/guide/usage/formatter) handles formatting and [oxlint](https://oxc.rs/docs/guide/usage/linter) handles linting. [bun test](https://bun.sh/docs/test) powers AutoCR's test suite. Test files live beside the code they cover. The fixtures those tests load live in _test/fixtures/_.
+[oxfmt](https://oxc.rs/docs/guide/usage/formatter) handles formatting and [oxlint](https://oxc.rs/docs/guide/usage/linter) handles linting. [bun check](https://bun.sh/docs/runtime/check) checks JavaScript types using _tsconfig.json_. [bun test](https://bun.sh/docs/test) powers AutoCR's test suite. Test files live beside the code they cover. The fixtures those tests load live in _test/fixtures/_.
 
 ```shell
 bun run format    # autoformat all files
 bun run lint:fix  # apply linting autofixes
+bun run typecheck # check types
 bun run test      # run every test file
 ```
 

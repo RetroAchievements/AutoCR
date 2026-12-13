@@ -33,11 +33,12 @@ const explain = (logic, notes) =>
   LogicExplainer.explainAsset(null, Logic.fromString(logic).groups, notes, [], true).mainText;
 
 describe("array note explanations", () => {
-  for (const [label, address, prefix, chain] of [
+  it.each([
     ["direct", 0x1030, "", []],
     ["indirect", 0x50, "I:0xX002000_", [{ type: "base", value: 0x2000 }]],
-  ]) {
-    it(`uses ${label} array fields for aliases, enums, bit labels and floats`, () => {
+  ])(
+    "uses %s array fields for aliases, enums, bit labels and floats",
+    (label, address, prefix, chain) => {
       const notes = notesForArrays();
       const code = `${prefix}0xH${address.toString(16)}=1`;
       expect(alias(code, notes)).toBe("State");
@@ -53,8 +54,8 @@ describe("array note explanations", () => {
       );
       expect(explain(code, notes)).toContain("Ready");
       expect(explain(`${prefix}0xM${(address + 4).toString(16)}=1`, notes)).toContain("[Active]");
-    });
-  }
+    },
+  );
 
   it("follows a pointer stored in the last root-array element", () => {
     const notes = notesForArrays();
@@ -65,11 +66,16 @@ describe("array note explanations", () => {
 
   it("does not borrow labels from padding or out-of-bounds elements", () => {
     const notes = notesForArrays();
-    for (const [address, prefix, chain, expectedAlias] of [
+    for (const [
+      address,
+      prefix,
+      chain,
+      expectedAlias,
+    ] of /** @type {[number, string, object[], string][]} */ ([
       [0x1032, "", [], "Items +0x32"],
       [0x1040, "", [], ""],
       [0x60, "I:0xX002000_", [{ type: "base", value: 0x2000 }], ""],
-    ]) {
+    ])) {
       expect(alias(`${prefix}0xH${address.toString(16)}=1`, notes)).toBe(expectedAlias);
       expect(ConditionFormatter.resolveEnum(1, address, MemSize.BYTE, notes, chain)).toBeNull();
     }

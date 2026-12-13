@@ -13,13 +13,16 @@ const ExplanationCategory = Object.freeze({
   Pause: 4,
   MeasuredIf: 5,
 });
+/** @typedef {(typeof ExplanationCategory)[keyof typeof ExplanationCategory]} ExplanationCategory */
 
 class ProcessorResult {
   text = "";
   conditionsConsumed = 1;
+  /** @type {ExplanationCategory} */
   category = ExplanationCategory.Context;
   detailedDrillDowns = {}; // Map<string, string>
 
+  /** @param {ExplanationCategory} [category] */
   constructor(text = "", category = ExplanationCategory.Context, consumed = 1) {
     this.text = text;
     this.category = category;
@@ -790,6 +793,7 @@ class AndNextProcessor extends LogicProcessor {
 
     let resultText = "";
     let consumed = ptr - index;
+    /** @type {ExplanationCategory} */
     let category = ExplanationCategory.Context;
 
     if (ptr < conditions.length) {
@@ -1031,6 +1035,7 @@ class TransitionProcessor extends LogicProcessor {
       text = `${name} was${prevOpStr} ${prevVal}${prevLabel} and is now${currOpStr} ${currVal}${suffix}`;
     }
 
+    /** @type {ExplanationCategory} */
     let category = ExplanationCategory.Transition;
 
     // Check flags for special behavior (Reset/Pause)

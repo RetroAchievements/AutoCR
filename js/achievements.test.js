@@ -7,24 +7,22 @@ const inventory = "[4x16 bytes] Inventory\n|0x00: [32-bit] Item Type\n|0x04: [16
 const field = (note, offsets) => note.resolve(offsets)?.node.description;
 
 describe("array code notes", () => {
-  for (const [tag, size, stride] of [
+  it.each([
     ["4x16 bytes", 64, 16],
     ["4x32 bytes", 128, 32],
     ["10x8 bits", 10, 1],
     ["16-byte struct", 16, 16],
     ["16 bytes", 16, 16],
-  ]) {
-    it(`parses ${tag} without expanding elements`, () => {
-      const note = new CodeNote(0x1000, `[${tag}] Items\n|0x04: [16-bit] Quantity`);
-      expect(note.size).toBe(size);
-      expect(note.noteNodes[0].stride).toBe(stride);
-      expect(note.noteNodes).toHaveLength(2);
-      expect(note.contains(0x1000 + size - 1)).toBe(true);
-      expect(note.contains(0x1000 + size)).toBe(false);
-    });
-  }
+  ])("parses %s without expanding elements", (tag, size, stride) => {
+    const note = new CodeNote(0x1000, `[${tag}] Items\n|0x04: [16-bit] Quantity`);
+    expect(note.size).toBe(size);
+    expect(note.noteNodes[0].stride).toBe(stride);
+    expect(note.noteNodes).toHaveLength(2);
+    expect(note.contains(0x1000 + size - 1)).toBe(true);
+    expect(note.contains(0x1000 + size)).toBe(false);
+  });
 
-  for (const [header, size, kind, stride] of [
+  it.each([
     ["[double] Value", 8, NoteKind.VALUE, 0],
     ["[MBF40] Value", 5, NoteKind.VALUE, 0],
     ["[8 bytes] Record", 8, NoteKind.ARRAY, 8],
@@ -34,31 +32,27 @@ describe("array code notes", () => {
     ["[8-byte struct] Record", 8, NoteKind.ARRAY, 8],
     ["[ASCII, 8 bytes] Text", 8, NoteKind.VALUE, 0],
     ["[4x8 bytes] Pointer records", 32, NoteKind.POINTER, 8],
-  ]) {
-    it(`classifies ${header} without relying solely on byte size`, () => {
-      const note = new CodeNote(0x1000, header);
-      expect(note.size).toBe(size);
-      expect(note.noteNodes[0].kind).toBe(kind);
-      expect(note.noteNodes[0].stride).toBe(stride);
-    });
-  }
+  ])("classifies %s without relying solely on byte size", (header, size, kind, stride) => {
+    const note = new CodeNote(0x1000, header);
+    expect(note.size).toBe(size);
+    expect(note.noteNodes[0].kind).toBe(kind);
+    expect(note.noteNodes[0].stride).toBe(stride);
+  });
 
-  for (const [header, size, stride, kind] of [
+  it.each([
     ["[32-bit pointer] Array of 4x16 bytes", 16, 16, NoteKind.POINTER],
     ["[16 bytes] Description mentions 4x8 bytes", 16, 16, NoteKind.ARRAY],
     ["Lower 16x8 [10 Bytes; 16bit each]", 10, 10, NoteKind.ARRAY],
     ["[3x16 bits] Records", 6, 2, NoteKind.ARRAY],
     ["[4x12 bits] Records", 8, 2, NoteKind.ARRAY],
     ["[4-byte structure] Record", 4, 4, NoteKind.ARRAY],
-  ]) {
-    it(`parses layout tokens in order for ${header}`, () => {
-      const note = new CodeNote(0, header);
-      expect(note.size).toBe(size);
-      expect(note.noteNodes[0].stride).toBe(stride);
-      expect(note.noteNodes[0].kind).toBe(kind);
-      expect(CodeNote.getSize(header)[1]).toBe(size);
-    });
-  }
+  ])("parses layout tokens in order for %s", (header, size, stride, kind) => {
+    const note = new CodeNote(0, header);
+    expect(note.size).toBe(size);
+    expect(note.noteNodes[0].stride).toBe(stride);
+    expect(note.noteNodes[0].kind).toBe(kind);
+    expect(CodeNote.getSize(header)[1]).toBe(size);
+  });
 
   it("treats small structs and single-element arrays as arrays, not scalar enums", () => {
     for (const tag of ["4-byte struct", "1x4 bytes"]) {

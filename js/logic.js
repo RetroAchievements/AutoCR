@@ -42,6 +42,7 @@ export const ReqFlag = Object.freeze({
   TRIGGER: { name: "Trigger", prefix: "T:", chain: false, scalable: false, cmod: false },
   REMEMBER: { name: "Remember", prefix: "K:", chain: true, scalable: true, cmod: false },
 });
+/** @typedef {(typeof ReqFlag)[keyof typeof ReqFlag]} ReqFlag */
 
 export const PAUSERESET = new Set([ReqFlag.RESETIF, ReqFlag.RESETNEXTIF, ReqFlag.PAUSEIF]);
 
@@ -279,6 +280,7 @@ export class Requirement {
   rhs = null;
   hits = 0;
   #ref = "";
+  /** @param {{ flag?: ReqFlag, lhs?: ReqOperand, op?: string, rhs?: ReqOperand, hits?: number }} requirement */
   constructor({ flag = null, lhs, op = null, rhs = null, hits = 0 }) {
     this.flag = flag;
     this.lhs = lhs;
