@@ -3,6 +3,12 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Achievement, CodeNote } from "./achievements";
+import { CodeNoteFeedback } from "./checks/code-notes";
+import { LogicFeedback } from "./checks/logic";
+import { LogicNoteFeedback } from "./checks/logic-notes";
+import { RichPresenceFeedback } from "./checks/rich-presence";
+import { SetFeedback } from "./checks/set";
+import { WritingFeedback } from "./checks/writing";
 import { Feedback, assess_achievement, assess_leaderboard } from "./feedback";
 import { Game } from "./game";
 import { Logic } from "./logic";
@@ -67,6 +73,22 @@ function titleCaseIssues(name) {
 
 beforeEach(() => {
   game = new Game();
+});
+
+describe("Feedback", () => {
+  it("merges all check modules without key collisions", () => {
+    const tables = [
+      WritingFeedback,
+      SetFeedback,
+      CodeNoteFeedback,
+      RichPresenceFeedback,
+      LogicFeedback,
+      LogicNoteFeedback,
+    ];
+    const keyCount = tables.reduce((sum, table) => sum + Object.keys(table).length, 0);
+
+    expect(Object.keys(Feedback)).toHaveLength(keyCount);
+  });
 });
 
 describe("Util: assess_achievement", () => {

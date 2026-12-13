@@ -1,5 +1,9 @@
 import { NoteKind } from "./note-kind";
 
+export function toDisplayHex(addr) {
+  return "0x" + addr.toString(16).padStart(8, "0");
+}
+
 export const ReqAddrType = Object.freeze({ VALUE: 0, CURRENT: 1, PAST: 2 });
 
 export const ReqType = Object.freeze({
@@ -231,9 +235,7 @@ export class ReqOperand {
   }
 
   toValueString() {
-    return this.type && this.type.addr
-      ? "0x" + this.value.toString(16).padStart(8, "0")
-      : "" + this.value;
+    return this.type && this.type.addr ? toDisplayHex(this.value) : "" + this.value;
   }
   toString() {
     return this.type === ReqType.RECALL ? this.type.prefix : this.toValueString();

@@ -4,15 +4,10 @@ import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { useEffect, useState, useRef, useLayoutEffect, useMemo, Fragment } from "react";
 import { Achievement, AssetState, Leaderboard } from "./achievements";
-import {
-  assess_game,
-  SEVERITY_TO_CLASS,
-  Feedback,
-  FeedbackSeverity,
-  toDisplayHex,
-} from "./feedback";
+import { FeedbackSeverity } from "./checks/issue";
+import { assess_game, Feedback } from "./feedback";
 import { Game } from "./game";
-import { Logic, ReqFlag, ConditionFormatter, ReqType, MemSize } from "./logic";
+import { Logic, ReqFlag, ConditionFormatter, ReqType, MemSize, toDisplayHex } from "./logic";
 import { LogicExplainer } from "./explainer";
 
 const sidebar = createRoot(document.getElementById("list-body"));
@@ -23,6 +18,9 @@ const filePicker = document.getElementById("file-picker");
 const MIDDLEWARE_URL = (
   new URLSearchParams(location.search).get("middleware") ?? "https://autocr-tools.vercel.app"
 ).replace(/\/+$/, "");
+
+// CSS class for each FeedbackSeverity value, in order.
+const SEVERITY_TO_CLASS = ["pass", "info", "warn", "fail", "fail"];
 
 function clearSelected() {
   for (const e of document.querySelectorAll("#list-body .selected")) {
@@ -1975,11 +1973,6 @@ function CodeReviewOverview() {
 }
 
 function CodeNotesTable({ notes = [], issues = [] }) {
-  // oxlint-disable-next-line unicorn/consistent-function-scoping
-  function toDisplayHex(addr) {
-    return "0x" + addr.toString(16).padStart(8, "0");
-  }
-
   // oxlint-disable-next-line unicorn/consistent-function-scoping
   function LinkToAsset({ asset }) {
     const handleclick = (e) => {
