@@ -562,27 +562,7 @@ export class Logic {
   }
 }
 
-// Port of LogicFormatter.cs and ConditionFormatter.cs.
-class LogicFormatter {
-  /** @param {number | string | null | undefined} address */
-  static normalizeAddress(address) {
-    if (address === null || address === undefined) {
-      return "";
-    }
-    // In JS, address is typically a Number. If so, return 0xString
-    if (typeof address === "number") {
-      return "0x" + address.toString(16).toLowerCase();
-    }
-
-    let clean = address.toString().trim();
-    if (clean.toLowerCase().startsWith("0x")) {
-      clean = clean.slice(2);
-    }
-    return "0x" + clean.toLowerCase();
-  }
-}
-
-/** @param {number | string | null} s */
+/** @param {number | string | null | undefined} s */
 function parseHex(s) {
   if (typeof s === "number") {
     return s;
@@ -608,16 +588,85 @@ const NOTE_REDIRECT = /refer to \$0x([0-9a-fA-F]+)/i;
 /** @typedef {{ get(address: number): CodeNote | null | undefined } | (CodeNote[] & { get?: undefined })} NotesLookup */
 /** @typedef {{ start: number, end: number, node: NoteNode }} NoteRange */
 
+/** @typedef {ChainPart[] | [{ type: "unresolved" }]} AddressChain */
+
 export class ConditionFormatter {
+  /** @param {AddressChain} chain @returns {chain is [{ type: "unresolved" }]} */
+  static isUnresolvedChain(chain) {
+    return chain[0]?.type === "unresolved";
+  }
+
+  /**
+   * @param {AddressChain} chain
+   * @param {Requirement} req
+   * @param {NotesLookup} notesLookup
+   * @param {CodeNote | null} [source] Use `null` when the lookup found no note; omit when it hasn’t been performed.
+   * @returns {AddressChain}
+   */
+  static advanceAddressChain(chain, req, notesLookup, source) {
+    if (req.flag !== ReqFlag.ADDADDRESS) {
+      return [];
+    }
+    if (ConditionFormatter.isUnresolvedChain(chain)) {
+      return chain;
+    }
+    // A memory RHS contributes its value to the calculation, not another pointer offset.
+    if (
+      req.rhs?.isMemory() ||
+      req.rhs?.type === ReqType.RECALL ||
+      req.lhs?.type === ReqType.RECALL
+    ) {
+      return [{ type: "unresolved" }];
+    }
+    if (
+      !req.lhs?.isMemory() ||
+      (!chain.length && ConditionFormatter.isIndexOperand(notesLookup, req.lhs, source))
+    ) {
+      return chain;
+    }
+    return [...chain, { type: chain.length ? "offset" : "base", value: req.lhs.value }];
+  }
+
+  /**
+   * @param {Requirement[] | null | undefined} group
+   * @param {number} rowIndex
+   * @param {NotesLookup} notesLookup
+   * @returns {AddressChain}
+   */
+  static getAddressChainForRow(group, rowIndex, notesLookup) {
+    if (!group) {
+      return [];
+    }
+    const end = Math.min(rowIndex, group.length);
+    let start = end;
+    while (start > 0 && group[start - 1]?.flag === ReqFlag.ADDADDRESS) {
+      start--;
+    }
+    /** @type {AddressChain} */
+    let chain = [];
+    for (let i = start; i < end; i++) {
+      chain = ConditionFormatter.advanceAddressChain(chain, group[i], notesLookup);
+    }
+    return chain;
+  }
+
   /**
    * @param {NotesLookup} notesLookup
    * @param {ReqOperand | null | undefined} operand
+   * @param {CodeNote | null} [source]
    */
-  static isIndexOperand(notesLookup, operand) {
+  static isIndexOperand(notesLookup, operand, source) {
     if (!operand?.isMemory()) {
       return true;
     }
-    return ConditionFormatter.resolveNote(notesLookup, operand.value)?.node.kind === NoteKind.VALUE;
+    if (source === undefined) {
+      source = ConditionFormatter.getEffectiveNote(notesLookup, operand.value, false);
+    }
+    if (!source) {
+      return false;
+    }
+    const note = ConditionFormatter.followNoteRedirects(notesLookup, source);
+    return note.resolve([], operand.value - source.addr)?.node.kind === NoteKind.VALUE;
   }
 
   // Helper to resolve "refer to $0x..." redirects
@@ -679,9 +728,12 @@ export class ConditionFormatter {
   /**
    * @param {NotesLookup} notesLookup
    * @param {number} address
-   * @param {ChainPart[]} [chainInfo]
+   * @param {AddressChain} [chainInfo]
    */
   static resolveNote(notesLookup, address, chainInfo = []) {
+    if (ConditionFormatter.isUnresolvedChain(chainInfo)) {
+      return null;
+    }
     const base = chainInfo.find((part) => part.type === "base");
     if (chainInfo.length && !base) {
       return null;
@@ -790,7 +842,7 @@ export class ConditionFormatter {
    * @param {number | null | undefined} contextAddr
    * @param {MemSize | null | undefined} contextSize
    * @param {NotesLookup} notesLookup
-   * @param {ChainPart[]} [chainInfo]
+   * @param {AddressChain} [chainInfo]
    */
   static resolveEnum(value, contextAddr, contextSize, notesLookup, chainInfo = []) {
     if (contextAddr === null || contextAddr === undefined) {
@@ -844,59 +896,23 @@ export class ConditionFormatter {
 
   /**
    * @param {number | string} address
-   * @param {Requirement[] | null} group
-   * @param {number} rowIndex
    * @param {NotesLookup} notesLookup
+   * @param {AddressChain} [chain]
    * @param {NoteRange[] | null} [rangeCache]
    */
-  static resolveAlias(address, group, rowIndex, notesLookup, rangeCache) {
+  static resolveAlias(address, notesLookup, chain = [], rangeCache = null) {
     const targetVal = parseHex(address);
     if (targetVal === -1) {
       return "";
     } // Safety exit
 
-    const conditions = group;
-
-    if (conditions && rowIndex > 0 && rowIndex < conditions.length) {
-      /** @type {{ operand: ReqOperand, value: number | null }[]} */
-      const chainStack = [];
-      let scan = rowIndex - 1;
-      while (scan >= 0) {
-        const prevCond = conditions[scan];
-        if (prevCond && prevCond.flag && prevCond.flag.name === "AddAddress") {
-          // Push to start to maintain top-to-bottom order
-          chainStack.unshift({
-            operand: prevCond.lhs,
-            value: prevCond.lhs.value,
-          });
-          scan--;
-        } else {
-          break;
-        }
-      }
-
-      while (
-        chainStack.length &&
-        ConditionFormatter.isIndexOperand(notesLookup, chainStack[0].operand)
-      ) {
-        chainStack.shift();
-      }
-
-      const baseNode = chainStack.shift();
-      if (baseNode) {
-        const baseAddrNum = parseHex(LogicFormatter.normalizeAddress(baseNode.value));
-
-        /** @type {ChainPart[]} */
-        const chain = [
-          { type: "base", value: baseAddrNum },
-          ...chainStack.map(
-            /** @returns {ChainPart} */ (part) => ({ type: "offset", value: parseHex(part.value) }),
-          ),
-        ];
-        const match = ConditionFormatter.resolveNote(notesLookup, targetVal, chain);
-        if (match) {
-          return ConditionFormatter.fieldAlias(match);
-        }
+    if (ConditionFormatter.isUnresolvedChain(chain)) {
+      return "";
+    }
+    if (chain.length) {
+      const match = ConditionFormatter.resolveNote(notesLookup, targetVal, chain);
+      if (match) {
+        return ConditionFormatter.fieldAlias(match);
       }
     }
 

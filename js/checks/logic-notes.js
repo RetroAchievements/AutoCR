@@ -2,7 +2,7 @@ import { ReqFlag, ReqType, ConditionFormatter, PartialAccess, toDisplayHex } fro
 import { FeedbackSeverity, Issue } from "./issue";
 /** @import { ReactNode } from "react" */
 /** @import { Game } from "../game" */
-/** @import { ChainPart } from "../achievements" */
+/** @import { AddressChain } from "../logic" */
 /** @import { Logic } from "../logic" */
 /** @import { FeedbackRule } from "./issue" */
 
@@ -48,52 +48,32 @@ export function* check_missing_notes(logic, game) {
   }
 
   for (const g of logic.groups) {
-    /** @type {ChainPart[]} */
+    /** @type {AddressChain} */
     let chain = [];
-    let chainIsDynamic = false;
 
     for (const req of g) {
-      // Pointer Chain Logic:
-      // If this requirement is an Add Address, we build up the chain context
-      // and skip validation, as these are intermediate steps.
       if (req.flag === ReqFlag.ADDADDRESS) {
-        // If the AddAddress uses a Recall operand, the pointer becomes dynamic/unknown at static analysis time.
-        // We mark the chain as dynamic so we can skip validating the subsequent leaf.
-        if (req.lhs && req.lhs.type === ReqType.RECALL) {
-          chainIsDynamic = true;
+        const source =
+          !chain.length && req.lhs.isMemory()
+            ? ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value, false)
+            : undefined;
+        if (source === null && req.lhs.isMemory()) {
+          yield new Issue(
+            LogicNoteFeedback.MISSING_NOTE,
+            req,
+            <ul>
+              <li>Address {toDisplayHex(req.lhs.value)} missing note</li>
+            </ul>,
+          );
         }
-
-        if (chain.length === 0) {
-          if (ConditionFormatter.isIndexOperand(game.notes, req.lhs)) {
-            continue;
-          }
-          if (req.lhs.isMemory() && !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value)) {
-            yield new Issue(
-              LogicNoteFeedback.MISSING_NOTE,
-              req,
-              <ul>
-                <li>Address {toDisplayHex(req.lhs.value)} missing note</li>
-              </ul>,
-            );
-          }
-        }
-
-        if (chain.length === 0 && req.lhs && req.lhs.isMemory()) {
-          chain.push({ type: "base", value: req.lhs.value });
-        } else if (req.lhs && req.lhs.isMemory()) {
-          chain.push({ type: "offset", value: req.lhs.value });
-        }
-        if (req.rhs && req.rhs.isMemory()) {
-          chain.push({ type: "offset", value: req.rhs.value });
-        }
+        chain = ConditionFormatter.advanceAddressChain(chain, req, game.notes, source);
         continue;
       }
 
-      // Processing Leaf (or non-pointer instruction).
-      // If the chain involves dynamic components (Recall), we cannot statically verify notes.
-      if (chainIsDynamic) {
-        chain = [];
-        chainIsDynamic = false;
+      const nextChain = ConditionFormatter.advanceAddressChain(chain, req, game.notes);
+      // A computed address is not evidence that a note is missing.
+      if (ConditionFormatter.isUnresolvedChain(chain)) {
+        chain = nextChain;
         continue;
       }
 
@@ -129,9 +109,7 @@ export function* check_missing_notes(logic, game) {
         );
       }
 
-      // Reset chain after processing the leaf
-      chain = [];
-      chainIsDynamic = false;
+      chain = nextChain;
     }
   }
 }

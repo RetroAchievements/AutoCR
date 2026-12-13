@@ -26,12 +26,14 @@ function notesForArrays() {
  */
 const alias = (logic, notes) => {
   const group = Logic.fromString(logic).groups[0];
+  const operand = group.at(-1)?.lhs;
+  if (!operand?.isMemory()) {
+    throw new Error("Expected a final memory operand");
+  }
   return ConditionFormatter.resolveAlias(
-    /** @type {number} */ (/** @type {Requirement} */ (group.at(-1)).lhs.value),
-    group,
-    group.length - 1,
+    operand.value,
     notes,
-    [],
+    ConditionFormatter.getAddressChainForRow(group, group.length - 1, notes),
   );
 };
 /**
@@ -75,6 +77,30 @@ describe("operand max values", () => {
 
   it("uses the memory size limit for a memory read", () => {
     expect(Requirement.fromString("0xH001000=1").lhs.maxValue()).toBe(0xff);
+  });
+});
+
+describe("computed AddAddress context", () => {
+  it.each(["0xX000200", "{recall}"])("does not use an absolute note with RHS %s", (rhs) => {
+    const notes = new CodeNoteSet();
+    notes.add(new CodeNote(4, "[8-bit] Unrelated field\n1 = Unrelated enum"));
+    notes.add(new CodeNote(0x100, "[32-bit] Index"));
+    notes.add(new CodeNote(0x200, "[32-bit] Scale"));
+    const logic = `K:0xX000200_I:0xX000100*${rhs}_0xH000004=1`;
+    const group = Logic.fromString(`${logic}_0xH000004=1`).groups[0];
+    const chain = ConditionFormatter.getAddressChainForRow(group, 2, notes);
+    expect(ConditionFormatter.isUnresolvedChain(chain)).toBe(true);
+    expect(ConditionFormatter.resolveNote(notes, 4, chain)).toBeNull();
+    expect(alias(logic, notes)).toBe("");
+    expect(explain(logic, notes)).not.toContain("Unrelated");
+    expect(ConditionFormatter.getAddressChainForRow(group, 3, notes)).toEqual([]);
+  });
+
+  it("resolves a documented pointer with a constant mask", () => {
+    const notes = new CodeNoteSet();
+    notes.add(new CodeNote(0x100, "[32-bit pointer] Player\n+0x04: [8-bit] State"));
+    const logic = `I:0xX000100&${0x1ffffff}_0xH000004=1`;
+    expect(alias(logic, notes)).toBe("State");
   });
 });
 
@@ -252,6 +278,6 @@ describe("array note explanations", () => {
     expect(alias("I:0xX006000_0xH000008=1", notes)).toBe("Mode");
     expect(ConditionFormatter.resolveEnum(1, 0x5000, MemSize.BYTE, notes)).toBe("On");
     const cache = [{ start: 0x7000, end: 0x7001, node: notes[0].noteNodes[0] }];
-    expect(ConditionFormatter.resolveAlias(0x7000, null, 0, notes, cache)).toBe("Mode");
+    expect(ConditionFormatter.resolveAlias(0x7000, notes, [], cache)).toBe("Mode");
   });
 });

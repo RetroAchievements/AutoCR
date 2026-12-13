@@ -442,6 +442,13 @@ describe("Util: inferred pointer feedback", () => {
 });
 
 describe("Util: indexed pointer notes", () => {
+  test.each(["0xX000200", "{recall}"])("does not require a leaf note with RHS %s", (rhs) => {
+    game.notes.add(new CodeNote(0x100, "[32-bit pointer] Player"));
+    game.notes.add(new CodeNote(0x200, "[32-bit] Dynamic offset"));
+    const target = makeAchievement({ logic: `K:0xX000200_I:0xX000100+${rhs}_0xH000004=1` });
+    expect(collectFeedbackNames(assess_achievement(target, game))).not.toContain("MISSING_NOTE");
+  });
+
   test.each([
     ["[32-bit] Slot", true, 0, "000100"],
     ["[32-bit] Slot", false, 1, "000100"],
@@ -449,7 +456,7 @@ describe("Util: indexed pointer notes", () => {
     ["[4x4 bytes] Slots\n|0x00: [32-bit] Slot", true, 0, "000104"],
   ])(
     "checks the indexed chain with index note %j and leaf note %s",
-    (indexNote, leafNote, missing, indexAddress) => {
+    (indexNote, leafNote, expectedMissingNoteCount, indexAddress) => {
       if (indexNote) {
         game.notes.add(new CodeNote(0x100, indexNote));
       }
@@ -458,13 +465,13 @@ describe("Util: indexed pointer notes", () => {
       );
       const target = makeAchievement({ logic: `I:0xX${indexAddress}*4_I:0xX002000_0xH000004=1` });
       const issues = collectFeedbackNames(assess_achievement(target, game));
-      expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing);
+      expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(
+        expectedMissingNoteCount,
+      );
       const alias = ConditionFormatter.resolveAlias(
         "0x000004",
-        target.logic.groups[0],
-        2,
         game.notes,
-        null,
+        ConditionFormatter.getAddressChainForRow(target.logic.groups[0], 2, game.notes),
       );
       if (indexNote && leafNote) {
         expect(alias).toContain("State");

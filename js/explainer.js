@@ -1,7 +1,7 @@
 import { ReqType, ConditionFormatter } from "./logic";
 import { NoteKind } from "./note-kind";
 /** @import { MemSize, Requirement, ReqOperand, NotesLookup, NoteRange } from "./logic" */
-/** @import { ChainPart } from "./achievements" */
+/** @import { AddressChain } from "./logic" */
 
 // --------------------------------------------------
 // Infrastructure & Basic Processors
@@ -94,38 +94,25 @@ class ExplanationContext {
       return "";
     }
 
-    // Use resolver (handles Redirects and Pointers)
+    const chain = this.buildChainInfo(index);
     const alias = ConditionFormatter.resolveAlias(
       addrVal,
-      this.group,
-      index,
       this.notesLookup,
+      chain,
       this.rangeCache,
     );
     if (alias) {
       return `[${alias}]`;
     }
 
-    // Check for Pointer chain context (AddAddress on previous line)
-    if (this.group && index > 0 && index <= this.group.length) {
-      const prevReq = this.group[index - 1];
-
-      if (
-        prevReq &&
-        prevReq.flag &&
-        prevReq.flag.name === "AddAddress" &&
-        prevReq.lhs.type.addr &&
-        this.buildChainInfo(index).length > 0
-      ) {
-        const hexAddr = "0x" + addrVal.toString(16).toUpperCase();
-        if (suppressPointers) {
-          return `[... + ${hexAddr}]`;
-        }
-        return `[Pointer ... + ${hexAddr}]`;
-      }
+    const hexAddr = "0x" + addrVal.toString(16).toUpperCase();
+    if (ConditionFormatter.isUnresolvedChain(chain)) {
+      return `[Computed address + ${hexAddr}]`;
     }
-
-    return `Memory 0x${addrVal.toString(16).toUpperCase()}`;
+    if (chain.length) {
+      return suppressPointers ? `[... + ${hexAddr}]` : `[Pointer ... + ${hexAddr}]`;
+    }
+    return `Memory ${hexAddr}`;
   }
 
   // Shared Helper: Format values (0x10 vs 16)
@@ -263,49 +250,10 @@ class ExplanationContext {
   // Helper to reconstruct pointer chain info for ConditionFormatter
   /**
    * @param {number} index
-   * @returns {ChainPart[]}
+   * @returns {AddressChain}
    */
   buildChainInfo(index) {
-    if (!this.group || index <= 0) {
-      return [];
-    }
-
-    /** @type {ChainPart[]} */
-    const chainContext = [];
-    /** @type {Requirement[]} */
-    const stack = [];
-    let scan = index - 1;
-    while (scan >= 0) {
-      if (scan >= this.group.length) {
-        scan--;
-        continue;
-      }
-      const req = this.group[scan];
-      if (req && req.flag && req.flag.name === "AddAddress") {
-        stack.unshift(req);
-        scan--;
-      } else {
-        break;
-      }
-    }
-
-    while (stack.length && ConditionFormatter.isIndexOperand(this.notesLookup, stack[0].lhs)) {
-      stack.shift();
-    }
-
-    for (let i = 0; i < stack.length; i++) {
-      const req = stack[i];
-      if (req.lhs.isMemory()) {
-        chainContext.push({
-          type: chainContext.length === 0 ? "base" : "offset",
-          value: req.lhs.value,
-        });
-      }
-      if (req.rhs?.isMemory()) {
-        chainContext.push({ type: "offset", value: req.rhs.value });
-      }
-    }
-    return chainContext;
+    return ConditionFormatter.getAddressChainForRow(this.group, index, this.notesLookup);
   }
 
   /**
@@ -1529,7 +1477,7 @@ class AsciiStringProcessor extends LogicProcessor {
       let baseAddr = conditions[idx].lhs.value;
       let offsetSum = 0;
 
-      if (chainInfo.length > 0) {
+      if (chainInfo.length > 0 && !ConditionFormatter.isUnresolvedChain(chainInfo)) {
         const baseObj = chainInfo.find((x) => x.type === "base");
         if (baseObj) {
           baseAddr = baseObj.value;
@@ -1552,7 +1500,7 @@ class AsciiStringProcessor extends LogicProcessor {
     /** @param {number} idx */
     const getPointerFingerprint = (idx) => {
       const chain = ctx.buildChainInfo(idx);
-      if (chain.length === 0) {
+      if (chain.length === 0 || ConditionFormatter.isUnresolvedChain(chain)) {
         return "";
       }
       const base = chain.find((x) => x.type === "base");
