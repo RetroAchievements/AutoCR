@@ -714,19 +714,15 @@ function* check_rp_default(rp, game) {
  * @param {Game} game
  */
 function* check_rp_notes(rp, game) {
-  for (const [di, d] of rp.display.entries()) {
-    if (d.condition != null) {
-      yield* get_rp_notes_issues(d.condition, <>condition of display #{di + 1}</>, game);
-    }
-    for (const look of d.lookups) {
-      yield* get_rp_notes_issues(
-        look.calc,
-        <>
-          <code>{look.name}</code> lookup of display #{di + 1}
-        </>,
-        game,
-      );
-    }
+  for (const { index, part, logic } of rp.displayLogic()) {
+    const where = part ? (
+      <>
+        <code>{part.text}</code> lookup of display #{index + 1}
+      </>
+    ) : (
+      <>condition of display #{index + 1}</>
+    );
+    yield* get_rp_notes_issues(logic, where, game);
   }
 }
 

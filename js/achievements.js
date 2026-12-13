@@ -1,7 +1,8 @@
-import { Logic, FormatType, FormatTypeMap, MemSize } from "./logic";
+import { Logic, FormatTypeMap, MemSize } from "./logic";
 import { NoteKind } from "./note-kind";
 
 /** @import { Assessment } from "./feedback" */
+/** @import { FormatType } from "./logic" */
 /** @import { CodeNoteStats, LeaderboardStats, LogicStats, RichPresenceStats, SetStats } from "./stats" */
 
 /**
@@ -1476,7 +1477,7 @@ export class RichPresenceLookup {
     this.#ref = crypto.randomUUID();
   }
   isFormatter() {
-    return this.entries?.length === 0 && this.defaultVal === null;
+    return this.entries.length === 0 && this.defaultVal === null;
   }
   toRefString() {
     return `lookup-${this.#ref}`;
@@ -1495,11 +1496,7 @@ export class RichPresenceDisplayPart {
     /** @type {Logic | null} */
     this.logic = null;
     if (isMacro && parameter) {
-      try {
-        this.logic = Logic.fromString(parameter, true);
-      } catch {
-        //
-      }
+      this.logic = Logic.fromString(parameter, true);
     }
   }
 }
@@ -1554,69 +1551,42 @@ class RichPresenceParser {
   }
 }
 
-export class LookupRange {
-  /** @type {number | null} */
-  start = null;
-  /** @type {number | null} */
-  end = null;
-  /** @type {string} */
-  value;
-  /**
-   * @param {number | null} start
-   * @param {number | null} end
-   * @param {string} value
-   */
-  constructor(start, end, value) {
-    this.start = start;
-    this.end = end;
-    this.value = value;
-  }
-}
-
-/** @typedef {{ name: string, calc: Logic }} RichPresenceDisplayLookup */
-/** @typedef {{ condition: Logic | null, string: string, lookups: RichPresenceDisplayLookup[] }} RichPresenceDisplay */
-
 export class RichPresence {
   text = "";
   // Set by assess_rich_presence in feedback.js.
   /** @type {Assessment<RichPresenceStats>} */
   feedback;
 
-  // --- NEW ARCHITECTURE (RARP Editor) ---
   /** @type {RichPresenceLookup[]} */
   scriptLookups = [];
   /** @type {RichPresenceDisplayString[]} */
   displayStrings = [];
 
-  // --- OLD ARCHITECTURE ---
-  /** @type {Record<string, FormatType | null>} */
-  macros = {
-    Number: FormatType.VALUE,
-    Unsigned: FormatType.UNSIGNED,
-    Score: FormatType.SCORE,
-    Centiseconds: FormatType.MILLISECS,
-    Seconds: FormatType.SECS,
-    Minutes: FormatType.MINUTES,
-    Fixed1: FormatType.FIXED1,
-    Fixed2: FormatType.FIXED2,
-    Fixed3: FormatType.FIXED3,
-    Float1: FormatType.FLOAT1,
-    Float2: FormatType.FLOAT2,
-    Float3: FormatType.FLOAT3,
-    Float4: FormatType.FLOAT4,
-    Float5: FormatType.FLOAT5,
-    Float6: FormatType.FLOAT6,
-    ASCIIChar: FormatType.ASCIICHAR,
-    UnicodeChar: FormatType.UNICODECHAR,
-  };
-  /** @type {Set<string>} */
-  custom_macros = new Set();
-  /** @type {Map<string, LookupRange[]>} */
-  lookups = new Map();
-  /** @type {RichPresenceDisplay[]} */
-  display = [];
-
   constructor() {}
+
+  getLookups() {
+    return this.scriptLookups.filter((l) => !l.isFormatter());
+  }
+
+  getFormatters() {
+    return this.scriptLookups.filter((l) => l.isFormatter());
+  }
+
+  /**
+   * @returns {Generator<{ index: number, part: RichPresenceDisplayPart | null, logic: Logic }>}
+   */
+  *displayLogic() {
+    for (const [index, ds] of this.displayStrings.entries()) {
+      if (ds.condition) {
+        yield { index, part: null, logic: ds.condition };
+      }
+      for (const part of ds.parts) {
+        if (part.logic) {
+          yield { index, part, logic: part.logic };
+        }
+      }
+    }
+  }
 
   /** @param {string} txt */
   static fromText(txt) {
@@ -1704,11 +1674,7 @@ export class RichPresence {
           const qParts = trimmed.split("?");
           if (qParts.length >= 3) {
             ds.conditionStr = qParts[1];
-            try {
-              ds.condition = Logic.fromString(qParts[1], false);
-            } catch {
-              //
-            }
+            ds.condition = Logic.fromString(qParts[1], false);
             displayContent = qParts.slice(2).join("?"); // Everything after 2nd '?'
           } else {
             ds.conditionStr = qParts[1];
@@ -1740,56 +1706,6 @@ export class RichPresence {
         rp.displayStrings.push(ds);
       }
     }
-
-    // 1. Shim Custom Macros and Formatters
-    rp.scriptLookups.forEach((l) => {
-      if (l.entries.length === 0 && l.defaultVal === null) {
-        rp.custom_macros.add(l.name);
-        rp.macros[l.name] = FormatTypeMap[l.format.toUpperCase()] || null;
-      }
-    });
-
-    // 2. Shim Lookups mapping
-    rp.scriptLookups
-      .filter((l) => l.entries.length > 0 || l.defaultVal !== null)
-      .forEach((l) => {
-        /** @type {LookupRange[]} */
-        const ranges = [];
-        if (l.defaultVal !== null) {
-          ranges.push(new LookupRange(null, null, l.defaultVal));
-        }
-        l.entries.forEach((e) => {
-          ranges.push(new LookupRange(e.keyValue, e.keyValueEnd, e.value));
-        });
-        rp.lookups.set(l.name, ranges);
-      });
-
-    // 3. Shim Display array
-    rp.display = rp.displayStrings.map((ds) => {
-      return {
-        condition: ds.condition,
-        string: ds.parts.map((p) => (p.isMacro ? `@${p.text}(${p.parameter})` : p.text)).join(""),
-        lookups: ds.parts
-          .filter((p) => p.isMacro)
-          .map((p) => {
-            /** @type {Logic | null} */
-            let calcLogic = null;
-            try {
-              calcLogic = Logic.fromString(p.parameter, true);
-            } catch {
-              //
-            }
-            return { name: p.text, calc: calcLogic };
-          })
-          .filter(
-            /**
-             * @param {{ name: string, calc: Logic | null }} x
-             * @returns {x is RichPresenceDisplayLookup}
-             */
-            (x) => x.calc !== null,
-          ),
-      };
-    });
 
     return rp;
   }
