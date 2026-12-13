@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { Achievement, AchievementSet, CodeNote, CodeNoteSet } from "./achievements";
+import { Achievement, CodeNote } from "./achievements";
 import { Feedback, assess_achievement, assess_leaderboard } from "./feedback";
+import { Game } from "./game";
 import { Logic } from "./logic";
-import { current } from "./state";
 
 const FIXTURE_ROOT = new URL("../test/fixtures/", import.meta.url);
 const notesFixtureText = readFileSync(new URL("228-Notes.json", FIXTURE_ROOT), "utf8");
@@ -29,30 +29,20 @@ function describeExpectation(names) {
   return names.length ? `flags ${names.join(", ")}` : "flags nothing";
 }
 
-// Same state teardown as reset_loaded() in overview.js.
-function clearLoadedSet() {
-  current.set = new AchievementSet();
-  current.notes = new CodeNoteSet();
-  current.rp = null;
-}
+let game;
 
-// overview.js loads a code notes file first, then a local user file. We'll mirror that order here.
+// Load the code notes before the user file, because the user file can replace notes.
 function loadFixtureSet() {
-  for (const note of JSON.parse(notesFixtureText)) {
-    if (note.Note) {
-      current.notes.add(new CodeNote(note.Address, note.Note, note.User));
-    }
-  }
-  current.set.addLocal(userFixtureText, current.notes);
-  current.notes.sort((a, b) => a.addr - b.addr);
+  game.addCodeNotes(JSON.parse(notesFixtureText));
+  game.addUserFile(userFixtureText);
 }
 
 function findFixtureAchievement(id) {
-  return current.set.getAchievements().find((achievement) => achievement.id === id);
+  return game.set.getAchievements().find((achievement) => achievement.id === id);
 }
 
 function findFixtureLeaderboard(id) {
-  return current.set.getLeaderboards().find((leaderboard) => leaderboard.id === id);
+  return game.set.getLeaderboards().find((leaderboard) => leaderboard.id === id);
 }
 
 function makeAchievement({
@@ -68,12 +58,15 @@ function makeAchievement({
 }
 
 function titleCaseIssues(name) {
-  const report = assess_achievement(makeAchievement({ logic: "0xH001234=1_d0xH001234=0", name }));
+  const report = assess_achievement(
+    makeAchievement({ logic: "0xH001234=1_d0xH001234=0", name }),
+    game,
+  );
   return report.issues.flat().filter((issue) => issue.type === Feedback.TITLE_CASE);
 }
 
 beforeEach(() => {
-  clearLoadedSet();
+  game = new Game();
 });
 
 describe("Util: assess_achievement", () => {
@@ -171,7 +164,7 @@ describe("Util: assess_achievement", () => {
       it(`given fixture achievement ${id} (${title}), ${describeExpectation(expected)}`, () => {
         const target = findFixtureAchievement(id);
 
-        const report = assess_achievement(target);
+        const report = assess_achievement(target, game);
 
         expect(collectFeedbackNames(report)).toEqual(expected);
       });
@@ -181,7 +174,7 @@ describe("Util: assess_achievement", () => {
       it(`given fixture achievement ${id} (${title}), passes the assessment`, () => {
         const target = findFixtureAchievement(id);
 
-        const report = assess_achievement(target);
+        const report = assess_achievement(target, game);
 
         expect(report.pass()).toBe(true);
       });
@@ -192,7 +185,7 @@ describe("Util: assess_achievement", () => {
     it("given logic with no Delta at all, flags MISSING_DELTA", () => {
       const target = makeAchievement({ logic: "0xH001234=1_0xH005678=2" });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual(["MISSING_DELTA"]);
     });
@@ -200,7 +193,7 @@ describe("Util: assess_achievement", () => {
     it("given a Delta matched by a Mem on the same address, flags no Delta feedback", () => {
       const target = makeAchievement({ logic: "0xH001234=1_d0xH001234=0" });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual([]);
     });
@@ -208,7 +201,7 @@ describe("Util: assess_achievement", () => {
     it("given a core-only group holding an unmatched Delta, flags IMPROPER_DELTA", () => {
       const target = makeAchievement({ logic: "d0xH001234=0_0xH005678=1" });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual(["IMPROPER_DELTA"]);
     });
@@ -216,7 +209,7 @@ describe("Util: assess_achievement", () => {
     it("given a Delta that lives only inside a ResetIf, flags IMPROPER_DELTA", () => {
       const target = makeAchievement({ logic: "0xH001234=1_R:d0xH001234=0" });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual(["IMPROPER_DELTA"]);
     });
@@ -224,7 +217,7 @@ describe("Util: assess_achievement", () => {
     it("given a Delta that lives only inside a PauseIf, flags IMPROPER_DELTA", () => {
       const target = makeAchievement({ logic: "0xH001234=1_P:d0xH001234=0" });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual(["IMPROPER_DELTA"]);
     });
@@ -234,7 +227,7 @@ describe("Util: assess_achievement", () => {
         logic: "0xH005678=1S0xH001234=1_d0xH001234=0S0xH001234=2_d0xH001234=1",
       });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual([]);
     });
@@ -244,7 +237,7 @@ describe("Util: assess_achievement", () => {
         logic: "0xH005678=1S0xH001234=1_d0xH001234=0S0xH001234=2",
       });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual(["IMPROPER_DELTA"]);
     });
@@ -254,7 +247,7 @@ describe("Util: assess_achievement", () => {
         logic: "d0xH001234=0_0xH005678=1S0xH001234=1S0xH001234=2",
       });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual([]);
     });
@@ -264,7 +257,7 @@ describe("Util: assess_achievement", () => {
         logic: "d0xH001234=0_0xH005678=1S0xH001234=1S0xH009999=2",
       });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual(["IMPROPER_DELTA"]);
     });
@@ -274,7 +267,7 @@ describe("Util: assess_achievement", () => {
         logic: "0xH005678=1S0xH001234=1_d0xH001234=0S0=1",
       });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual([]);
     });
@@ -284,7 +277,7 @@ describe("Util: assess_achievement", () => {
         logic: "I:0xX001000_0xH000010=1_I:0xX001000_d0xH000010=0",
       });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual([]);
     });
@@ -295,7 +288,7 @@ describe("Util: assess_achievement", () => {
           "0xH005678=1SI:0xX001000_0xH000010=1_I:0xX002000_d0xH000010=0S0xH001234=2_d0xH001234=1",
       });
 
-      const report = assess_achievement(target);
+      const report = assess_achievement(target, game);
 
       expect(collectDeltaFeedbackNames(report)).toEqual(["IMPROPER_DELTA"]);
     });
@@ -310,7 +303,7 @@ describe("Util: array note coverage", () => {
     [12, true],
   ]) {
     it(`checks array offset ${offset} against its record fields and bounds`, () => {
-      current.notes.add(
+      game.notes.add(
         new CodeNote(
           0x1000,
           "[32-bit pointer] Root\n+0x00: [4x16 bytes] Records\n+|0x08: [8-bit] State",
@@ -320,7 +313,7 @@ describe("Util: array note coverage", () => {
       const target = makeAchievement({
         logic: `I:0xX001000_0xH${address}=1_I:0xX001000_d0xH${address}=0`,
       });
-      const issues = collectFeedbackNames(assess_achievement(target));
+      const issues = collectFeedbackNames(assess_achievement(target, game));
       expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing ? 2 : 0);
     });
   }
@@ -334,22 +327,22 @@ describe("Util: direct array note coverage", () => {
     [12, false],
   ]) {
     it(`checks direct offset ${offset} against the containing array`, () => {
-      current.notes.add(new CodeNote(0x1000, "[4x16 bytes] Records\n|0x08: [8-bit] State"));
+      game.notes.add(new CodeNote(0x1000, "[4x16 bytes] Records\n|0x08: [8-bit] State"));
       const address = (0x1000 + offset).toString(16).padStart(6, "0");
       const target = makeAchievement({ logic: `0xH${address}=1_d0xH${address}=0` });
-      const issues = collectFeedbackNames(assess_achievement(target));
+      const issues = collectFeedbackNames(assess_achievement(target, game));
       expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing ? 2 : 0);
     });
   }
 
   it("keeps every in-bounds OAM byte in the 228 fixture documented", () => {
     loadFixtureSet();
-    expect(current.notes.get_text(0x204)).toBe(current.notes.get(0x200).note);
+    expect(game.notes.get_text(0x204)).toBe(game.notes.get(0x200).note);
     for (let address = 0x204; address <= 0x2ff; address++) {
-      expect(current.notes.get_text(address)).toBeTruthy();
+      expect(game.notes.get_text(address)).toBeTruthy();
     }
     const target = makeAchievement({ logic: "0xH000204=1_d0xH0002ff=0" });
-    const issues = collectFeedbackNames(assess_achievement(target));
+    const issues = collectFeedbackNames(assess_achievement(target, game));
     expect(issues).not.toContain("MISSING_NOTE");
   });
 });
@@ -369,9 +362,9 @@ describe("Util: inferred pointer feedback", () => {
   ]) {
     it(`explains only inferred pointers for ${JSON.stringify(text)}`, () => {
       const note = new CodeNote(0x1000, text);
-      current.notes.add(note);
+      game.notes.add(note);
       expect(note.isInferredPointer()).toBe(inferred);
-      const report = assess_achievement(makeAchievement({ logic: "0xH001000=2" }));
+      const report = assess_achievement(makeAchievement({ logic: "0xH001000=2" }), game);
       const issues = report.issues
         .flat()
         .filter((issue) => issue.type === Feedback.POINTER_COMPARISON);
@@ -392,8 +385,8 @@ describe("Util: inferred pointer feedback", () => {
 
   for (const logic of ["0xH001000=0", "0xH001000=0xH001004", "I:0xX001000_0xH000004=1"]) {
     it(`does not add a pointer comparison warning for ${logic}`, () => {
-      current.notes.add(new CodeNote(0x1000, "[32-bit] Player\n+0x04: [8-bit] State"));
-      const issues = collectFeedbackNames(assess_achievement(makeAchievement({ logic })));
+      game.notes.add(new CodeNote(0x1000, "[32-bit] Player\n+0x04: [8-bit] State"));
+      const issues = collectFeedbackNames(assess_achievement(makeAchievement({ logic }), game));
       expect(issues).not.toContain("POINTER_COMPARISON");
     });
   }
@@ -424,7 +417,7 @@ describe("Util: assess_leaderboard", () => {
     it("given fixture leaderboard 111000001 (Press Buttons to Win), flags MISSING_DELTA, ONE_CONDITION", () => {
       const target = findFixtureLeaderboard(111_000_001);
 
-      const report = assess_leaderboard(target);
+      const report = assess_leaderboard(target, game);
 
       expect(collectFeedbackNames(report)).toEqual(["MISSING_DELTA", "ONE_CONDITION"]);
     });

@@ -13,7 +13,6 @@ import {
   Requirement,
 } from "./logic";
 import { Leaderboard, AssetState, RichPresence } from "./achievements";
-import { current, get_game_title } from "./state";
 import { analyze_title_case } from "./titlecase";
 
 export function toDisplayHex(addr) {
@@ -550,10 +549,10 @@ class IssueGroup extends Array {
     return this.push(x);
   }
 
-  static fromTests(label, tests, param) {
+  static fromTests(label, tests, param, game) {
     const res = new IssueGroup(label);
     for (const test of tests) {
-      for (const issue of test(param)) {
+      for (const issue of test(param, game)) {
         res.add(issue);
       }
     }
@@ -574,29 +573,6 @@ class Assessment {
   }
   pass() {
     return this.status() < FeedbackSeverity.FAIL;
-  }
-}
-
-// oxlint-disable-next-line no-unused-vars
-function* missing_notes(logic) {
-  for (const g of logic.groups) {
-    let prev_addaddress = false;
-    for (const req of g) {
-      let lastreport = null;
-      for (const operand of [req.lhs, req.rhs]) {
-        if (!operand || !operand.type || !operand.type.addr) {
-          continue;
-        }
-        if (!prev_addaddress && !current.notes.get(operand.value)) {
-          if (lastreport === operand.value) {
-            continue;
-          }
-          yield { addr: operand.value, req };
-          lastreport = operand.value;
-        }
-      }
-      prev_addaddress = req.flag === ReqFlag.ADDADDRESS;
-    }
   }
 }
 
@@ -790,7 +766,8 @@ function generate_leaderboard_stats(lb) {
   return stats;
 }
 
-function generate_code_note_stats(notes) {
+function generate_code_note_stats(game) {
+  const { notes } = game;
   const stats = {};
 
   stats.size_counts = new Map();
@@ -805,19 +782,19 @@ function generate_code_note_stats(notes) {
 
   stats.notes_count = notes.length;
   const asset_addresses = [
-    ...current.set.getAchievements().map((e) => ({ asset: e, addrs: e.logic.getAddresses() })),
-    ...current.set.getLeaderboards().map((e) => ({
+    ...game.set.getAchievements().map((e) => ({ asset: e, addrs: e.logic.getAddresses() })),
+    ...game.set.getLeaderboards().map((e) => ({
       asset: e,
       addrs: Object.values(e.components).flatMap((cmp) => cmp.getAddresses()),
     })),
   ];
 
-  if (current.rp) {
-    const display_cond_addrs = current.rp.display
+  if (game.rp) {
+    const display_cond_addrs = game.rp.display
       .map((display) => display.condition)
       .filter((cond) => cond !== null)
       .flatMap((cond) => cond.getAddresses());
-    const lookup_addrs = current.rp.display
+    const lookup_addrs = game.rp.display
       .flatMap((display) => display.lookups)
       .flatMap((lookup) => lookup.calc.getAddresses());
     asset_addresses.push({
@@ -859,7 +836,8 @@ function generate_rich_presence_stats(rp) {
   return stats;
 }
 
-function generate_set_stats(set) {
+function generate_set_stats(game) {
+  const { set } = game;
   const stats = {};
   stats.achievement_count = set.achievements.size;
   stats.leaderboard_count = set.leaderboards.size;
@@ -951,7 +929,7 @@ function generate_set_stats(set) {
     (lb) => lb.feedback.stats.conditional_value,
   ).length;
 
-  if (current.notes.length > 0) {
+  if (game.notes.length > 0) {
     const addrs = new Map();
     function _attach_source(addr, val) {
       if (!addrs.has(addr)) {
@@ -975,8 +953,8 @@ function generate_set_stats(set) {
 
     let displayMode = false,
       clause = 0;
-    if (current.rp && current.rp.text) {
-      for (const line of current.rp.text.split(/\r\n|(?!\r\n)[\n-\r\u0085\u2028\u2029]/g)) {
+    if (game.rp && game.rp.text) {
+      for (const line of game.rp.text.split(/\r\n|(?!\r\n)[\n-\r\u0085\u2028\u2029]/g)) {
         if (line.toLowerCase().startsWith("Display:")) {
           displayMode = true;
         }
@@ -1004,7 +982,7 @@ function generate_set_stats(set) {
     }
 
     stats.missing_notes = new Map(
-      [...addrs.entries()].filter(([x, _]) => !current.notes.some((note) => note.contains(x))),
+      [...addrs.entries()].filter(([x, _]) => !game.notes.some((note) => note.contains(x))),
     );
   }
 
@@ -1155,9 +1133,9 @@ function* check_deltas(logic) {
   yield new Issue(Feedback.IMPROPER_DELTA, null, DELTA_FEEDBACK);
 }
 
-function* check_missing_notes(logic) {
+function* check_missing_notes(logic, game) {
   // skip this if notes aren't loaded
-  if (!current.notes.length) {
+  if (!game.notes.length) {
     return;
   }
 
@@ -1184,7 +1162,7 @@ function* check_missing_notes(logic) {
           chain.length === 0 &&
           (!req.lhs ||
             !req.lhs.type.addr ||
-            !ConditionFormatter.getEffectiveNote(current.notes, req.lhs.value))
+            !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value))
         ) {
           if (req.lhs && req.lhs.type.addr) {
             yield new Issue(
@@ -1226,7 +1204,7 @@ function* check_missing_notes(logic) {
 
         // Use the existing note parsing logic to see if this address (with chain context)
         // resolves to any note text.
-        const noteText = current.notes.get_text(operand.value, chain);
+        const noteText = game.notes.get_text(operand.value, chain);
         if (noteText) {
           continue;
         }
@@ -1257,9 +1235,9 @@ function* check_missing_notes(logic) {
   }
 }
 
-function* check_mismatch_notes(logic) {
+function* check_mismatch_notes(logic, game) {
   // skip this if notes aren't loaded
-  if (!current.notes.length) {
+  if (!game.notes.length) {
     return;
   }
 
@@ -1273,7 +1251,7 @@ function* check_mismatch_notes(logic) {
           if (!operand?.type?.addr) {
             continue;
           }
-          const note = current.notes.get(operand.value);
+          const note = game.notes.get(operand.value);
           if (!note) {
             continue;
           }
@@ -1310,14 +1288,14 @@ function* check_mismatch_notes(logic) {
 const INFERRED_POINTER_DETAIL =
   "This note is interpreted as a pointer because of its plus-prefixed fields. If it describes adjacent data instead, use inline array/struct notation.";
 
-function* check_pointers(logic) {
+function* check_pointers(logic, game) {
   // check for pointer comparisons against a value that is non-zero
   for (const g of logic.groups) {
     for (const req of g) {
       if (!req.lhs?.type?.addr) {
         continue;
       }
-      const note = current.notes.get(req.lhs.value);
+      const note = game.notes.get(req.lhs.value);
       if (!note) {
         continue;
       }
@@ -1706,7 +1684,7 @@ function* check_uuo_addhits(logic) {
 }
 
 // oxlint-disable-next-line no-unused-vars
-function* check_missing_enum(logic) {
+function* check_missing_enum(logic, game) {
   for (const g of logic.groups) {
     for (const [ri, req] of g.entries()) {
       if (ri > 0 && g[ri - 1].flag === ReqFlag.ADDADDRESS) {
@@ -1715,7 +1693,7 @@ function* check_missing_enum(logic) {
       const creq = req.canonicalize();
 
       if (creq.lhs.type.addr && creq.rhs && creq.rhs.type === ReqType.VALUE) {
-        for (const note of current.notes) {
+        for (const note of game.notes) {
           if (note.contains(creq.lhs.value) && note.enum) {
             let found = false;
             enumloop: for (const e of note.enum) {
@@ -1876,8 +1854,8 @@ function* check_brackets(asset) {
   }
 }
 
-function* check_notes_bad_regions(notes) {
-  const regions = current.set?.console?.regions || [];
+function* check_notes_bad_regions(notes, game) {
+  const regions = game.set.console?.regions || [];
   let ri = 0;
   for (const note of notes) {
     if (note.isGeneralGameNotesOnly()) {
@@ -1917,7 +1895,7 @@ function* check_notes_bad_regions(notes) {
             <ul>
               <li>
                 <em>
-                  This is only a warning based on the way memory on {current.set?.console?.name} is
+                  This is only a warning based on the way memory on {game.set.console?.name} is
                   commonly used. This is not necessarily an error, if memory is being used in a
                   non-standard way.
                 </em>
@@ -2573,7 +2551,7 @@ function* check_rp_dynamic(rp) {
   }
 }
 
-function* check_rp_default(rp) {
+function* check_rp_default(rp, game) {
   const defaults = rp.displayStrings.filter((x) => x.isDefault);
   if (defaults.length === 0) {
     yield new Issue(Feedback.NO_DEFAULT_RP, null);
@@ -2587,7 +2565,7 @@ function* check_rp_default(rp) {
         <ul>
           <li>Unknown state may produce unreliable output with memory lookups.</li>
           <li>
-            Consider <code>Playing {get_game_title() ?? "<Game Name>"}</code>
+            Consider <code>Playing {game.set.title ?? "<Game Name>"}</code>
           </li>
         </ul>,
       );
@@ -2595,7 +2573,7 @@ function* check_rp_default(rp) {
   }
 }
 
-function* get_rp_notes_issues(logic, where) {
+function* get_rp_notes_issues(logic, where, game) {
   for (const g of logic.groups) {
     let prev_addaddress = false;
     for (const req of g) {
@@ -2604,7 +2582,7 @@ function* get_rp_notes_issues(logic, where) {
         if (!operand || !operand.type || !operand.type.addr) {
           continue;
         }
-        const note = current.notes.get(operand.value);
+        const note = game.notes.get(operand.value);
 
         if (!prev_addaddress && !note) {
           if (lastreport === operand.value) {
@@ -2660,10 +2638,10 @@ function* get_rp_notes_issues(logic, where) {
     }
   }
 }
-function* check_rp_notes(rp) {
+function* check_rp_notes(rp, game) {
   for (const [di, d] of rp.display.entries()) {
     if (d.condition != null) {
-      yield* get_rp_notes_issues(d.condition, <>condition of display #{di + 1}</>);
+      yield* get_rp_notes_issues(d.condition, <>condition of display #{di + 1}</>, game);
     }
     for (const look of d.lookups) {
       yield* get_rp_notes_issues(
@@ -2671,6 +2649,7 @@ function* check_rp_notes(rp) {
         <>
           <code>{look.name}</code> lookup of display #{di + 1}
         </>,
+        game,
       );
     }
   }
@@ -2848,12 +2827,12 @@ const LEADERBOARD_TESTS = {
   VAL: BASIC_LOGIC_TESTS,
 };
 
-function get_leaderboard_issues(lb) {
+function get_leaderboard_issues(lb, game) {
   const res = new IssueGroup("Logic & Design");
   for (const block of ["START", "CANCEL", "SUBMIT", "VALUE"]) {
     const tag = block.slice(0, 3);
     for (const test of LEADERBOARD_TESTS[tag]) {
-      for (const issue of test(lb.components[tag])) {
+      for (const issue of test(lb.components[tag], game)) {
         res.add(issue);
       }
     }
@@ -2861,65 +2840,75 @@ function get_leaderboard_issues(lb) {
   return res;
 }
 
-export function assess_achievement(ach) {
+export function assess_achievement(ach, game) {
   const res = new Assessment();
 
   res.stats = generate_logic_stats(ach.logic);
 
   res.issues.push(
-    IssueGroup.fromTests("Logic & Design", LOGIC_TESTS, ach.logic),
-    IssueGroup.fromTests("Presentation & Writing", PRESENTATION_TESTS, ach),
+    IssueGroup.fromTests("Logic & Design", LOGIC_TESTS, ach.logic, game),
+    IssueGroup.fromTests("Presentation & Writing", PRESENTATION_TESTS, ach, game),
   );
 
   // attach feedback to the asset
   return (ach.feedback = res);
 }
 
-export function assess_leaderboard(lb) {
+export function assess_leaderboard(lb, game) {
   const res = new Assessment();
 
   res.stats = generate_leaderboard_stats(lb);
 
   res.issues.push(
-    get_leaderboard_issues(lb),
-    IssueGroup.fromTests("Presentation & Writing", PRESENTATION_TESTS, lb),
+    get_leaderboard_issues(lb, game),
+    IssueGroup.fromTests("Presentation & Writing", PRESENTATION_TESTS, lb, game),
   );
 
   // attach feedback to the asset
   return (lb.feedback = res);
 }
 
-export function assess_code_notes(notes) {
+function assess_code_notes(game) {
   const res = new Assessment();
 
-  res.stats = generate_code_note_stats(notes);
+  res.stats = generate_code_note_stats(game);
 
-  res.issues.push(IssueGroup.fromTests("Code Notes", CODE_NOTE_TESTS, notes));
+  res.issues.push(IssueGroup.fromTests("Code Notes", CODE_NOTE_TESTS, game.notes, game));
 
-  // attach feedback to the asset
-  return (notes.feedback = res);
+  game.notes.feedback = res;
 }
 
-export function assess_rich_presence(rp) {
+function assess_rich_presence(game) {
   const res = new Assessment();
-  rp ??= new RichPresence(); // if there is no RP, just use a placeholder
+  const rp = game.rp ?? new RichPresence(); // use a placeholder when the game has no RP
 
   res.stats = generate_rich_presence_stats(rp);
 
-  res.issues.push(IssueGroup.fromTests("Logic & Design", RICH_PRESENCE_TESTS, rp));
+  res.issues.push(IssueGroup.fromTests("Logic & Design", RICH_PRESENCE_TESTS, rp, game));
 
-  // attach feedback to the asset
   // if this was a placeholder, it will fall off here
-  return (rp.feedback = res);
+  rp.feedback = res;
 }
 
-export function assess_set(set) {
+function assess_set(game) {
   const res = new Assessment();
 
-  res.stats = generate_set_stats(set);
+  res.stats = generate_set_stats(game);
 
-  res.issues.push(IssueGroup.fromTests("Set Design", SET_TESTS, set));
+  res.issues.push(IssueGroup.fromTests("Set Design", SET_TESTS, game.set, game));
 
-  // attach feedback to the asset
-  return (set.feedback = res);
+  game.set.feedback = res;
+}
+
+export function assess_game(game) {
+  assess_code_notes(game);
+  for (const ach of game.set.getAchievements()) {
+    assess_achievement(ach, game);
+  }
+  for (const lb of game.set.getLeaderboards()) {
+    assess_leaderboard(lb, game);
+  }
+  assess_rich_presence(game);
+  // Assess the set last, because its stats read the other assessments.
+  assess_set(game);
 }

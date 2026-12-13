@@ -74,10 +74,8 @@ http://localhost:8080?middleware=http://localhost:3000
 ```shell
 bun run format    # autoformat all files
 bun run lint:fix  # apply linting autofixes
-bun run test      # run every test file with isolation enabled
+bun run test      # run every test file
 ```
-
-`bun run test` isolates each test file, so module state such as `current` in _js/state.js_ cannot leak from one file into the next.
 
 ### Title case benchmark
 
