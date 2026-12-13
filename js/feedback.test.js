@@ -12,7 +12,7 @@ import { SetFeedback } from "./checks/set";
 import { WritingFeedback } from "./checks/writing";
 import { Feedback, assess_achievement, assess_game, assess_leaderboard } from "./feedback";
 import { Game } from "./game";
-import { Logic } from "./logic";
+import { ConditionFormatter, Logic } from "./logic";
 /** @import { FeedbackRule } from "./checks/issue" */
 /** @import { Requirement } from "./logic" */
 /** @import { Assessment } from "./feedback" */
@@ -437,6 +437,40 @@ describe("Util: inferred pointer feedback", () => {
       game.notes.add(new CodeNote(0x1000, "[32-bit] Player\n+0x04: [8-bit] State"));
       const issues = collectFeedbackNames(assess_achievement(makeAchievement({ logic }), game));
       expect(issues).not.toContain("POINTER_COMPARISON");
+    });
+  }
+});
+
+describe("Util: indexed pointer notes", () => {
+  /** @type {[string | null, boolean, number][]} */
+  const cases = [
+    ["[32-bit] Slot", true, 0],
+    ["[32-bit] Slot", false, 1],
+    [null, true, 2],
+  ];
+  for (const [indexNote, leafNote, missing] of cases) {
+    it(`checks the indexed chain with ${indexNote ?? "no index note"} and leaf note ${leafNote}`, () => {
+      if (indexNote) {
+        game.notes.add(new CodeNote(0x100, indexNote));
+      }
+      game.notes.add(
+        new CodeNote(0x2000, `[32-bit pointer] Player${leafNote ? "\n+0x04: [8-bit] State" : ""}`),
+      );
+      const target = makeAchievement({ logic: "I:0xX000100*4_I:0xX002000_0xH000004=1" });
+      const issues = collectFeedbackNames(assess_achievement(target, game));
+      expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing);
+      const alias = ConditionFormatter.resolveAlias(
+        "0x000004",
+        target.logic.groups[0],
+        2,
+        game.notes,
+        null,
+      );
+      if (indexNote && leafNote) {
+        expect(alias).toContain("State");
+      } else {
+        expect(alias).toBe("");
+      }
     });
   }
 });

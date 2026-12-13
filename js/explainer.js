@@ -110,13 +110,12 @@ class ExplanationContext {
     if (this.group && index > 0 && index <= this.group.length) {
       const prevReq = this.group[index - 1];
 
-      // If it IS Array Indexing (determined by no code note on lhs), we treat it as a direct memory read + modifier.
       if (
         prevReq &&
         prevReq.flag &&
         prevReq.flag.name === "AddAddress" &&
-        prevReq.lhs.isMemory() &&
-        ConditionFormatter.getEffectiveNote(this.notesLookup, prevReq.lhs.value)
+        prevReq.lhs.type.addr &&
+        this.buildChainInfo(index).length > 0
       ) {
         const hexAddr = "0x" + addrVal.toString(16).toUpperCase();
         if (suppressPointers) {
@@ -290,30 +289,8 @@ class ExplanationContext {
       }
     }
 
-    // Handle Array Indexing (Index + Base)
-    // If an AddAddress chain starts with something that has no code note, we assume it is an Index.
-    if (stack.length > 0) {
-      while (stack.length > 1) {
-        const firstReq = stack[0];
-        if (
-          !firstReq.lhs.isMemory() ||
-          !ConditionFormatter.getEffectiveNote(this.notesLookup, firstReq.lhs.value)
-        ) {
-          stack.shift();
-        } else {
-          break;
-        }
-      }
-      // Ensure we don't accidentally preserve a non-address value if it's the only one left
-      if (stack.length === 1) {
-        const firstReq = stack[0];
-        if (
-          !firstReq.lhs.isMemory() ||
-          !ConditionFormatter.getEffectiveNote(this.notesLookup, firstReq.lhs.value)
-        ) {
-          stack.shift();
-        }
-      }
+    while (stack.length && ConditionFormatter.isIndexOperand(this.notesLookup, stack[0].lhs)) {
+      stack.shift();
     }
 
     for (let i = 0; i < stack.length; i++) {

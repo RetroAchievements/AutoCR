@@ -609,6 +609,19 @@ const NOTE_REDIRECT = /refer to \$0x([0-9a-fA-F]+)/i;
 /** @typedef {{ start: number, end: number, node: NoteNode }} NoteRange */
 
 export class ConditionFormatter {
+  /**
+   * @param {NotesLookup} notesLookup
+   * @param {ReqOperand | null | undefined} operand
+   */
+  static isIndexOperand(notesLookup, operand) {
+    if (!operand?.isMemory()) {
+      return true;
+    }
+    const note = ConditionFormatter.getEffectiveNote(notesLookup, operand.value);
+    // A root array may contain pointers even though the root itself is not a pointer.
+    return note?.noteNodes[0]?.kind === NoteKind.VALUE;
+  }
+
   // Helper to resolve "refer to $0x..." redirects
   /**
    * @param {NotesLookup} notesLookup
@@ -847,7 +860,7 @@ export class ConditionFormatter {
     const conditions = group;
 
     if (conditions && rowIndex > 0 && rowIndex < conditions.length) {
-      /** @type {{ isMem: number, value: number | null }[]} */
+      /** @type {{ operand: ReqOperand, value: number | null }[]} */
       const chainStack = [];
       let scan = rowIndex - 1;
       while (scan >= 0) {
@@ -855,7 +868,7 @@ export class ConditionFormatter {
         if (prevCond && prevCond.flag && prevCond.flag.name === "AddAddress") {
           // Push to start to maintain top-to-bottom order
           chainStack.unshift({
-            isMem: prevCond.lhs.type && prevCond.lhs.type.addr,
+            operand: prevCond.lhs,
             value: prevCond.lhs.value,
           });
           scan--;
@@ -864,22 +877,11 @@ export class ConditionFormatter {
         }
       }
 
-      // Remove Array Indexing (AddAddresses with no note)
-      while (chainStack.length > 1) {
-        const first = chainStack[0];
-        const baseAddrNum = parseHex(LogicFormatter.normalizeAddress(first.value));
-        if (!first.isMem || !ConditionFormatter.getEffectiveNote(notesLookup, baseAddrNum)) {
-          chainStack.shift();
-        } else {
-          break;
-        }
-      }
-      if (chainStack.length === 1) {
-        const first = chainStack[0];
-        const baseAddrNum = parseHex(LogicFormatter.normalizeAddress(first.value));
-        if (!first.isMem || !ConditionFormatter.getEffectiveNote(notesLookup, baseAddrNum)) {
-          chainStack.shift();
-        }
+      while (
+        chainStack.length &&
+        ConditionFormatter.isIndexOperand(notesLookup, chainStack[0].operand)
+      ) {
+        chainStack.shift();
       }
 
       const baseNode = chainStack.shift();

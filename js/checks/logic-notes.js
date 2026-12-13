@@ -63,17 +63,11 @@ export function* check_missing_notes(logic, game) {
           chainIsDynamic = true;
         }
 
-        // If the chain starts with a memory read that has NO matching code note,
-        // it is likely an Array Indexing operation (Index + Base) rather than a Pointer (Base + Offset).
-        // In this case, we do not add it to the pointer chain context, so the next line is validated
-        // as a standalone Base address. We must still validate the Index address itself here.
-        if (
-          chain.length === 0 &&
-          (!req.lhs ||
-            !req.lhs.isMemory() ||
-            !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value))
-        ) {
-          if (req.lhs && req.lhs.isMemory()) {
+        if (chain.length === 0) {
+          if (ConditionFormatter.isIndexOperand(game.notes, req.lhs)) {
+            continue;
+          }
+          if (req.lhs.isMemory() && !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value)) {
             yield new Issue(
               LogicNoteFeedback.MISSING_NOTE,
               req,
@@ -82,8 +76,6 @@ export function* check_missing_notes(logic, game) {
               </ul>,
             );
           }
-          // Do not add to chain; treat as index adjustment
-          continue;
         }
 
         if (chain.length === 0 && req.lhs && req.lhs.isMemory()) {
