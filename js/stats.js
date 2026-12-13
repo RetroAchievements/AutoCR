@@ -136,7 +136,7 @@ export function generate_logic_stats(logic) {
   // does this use start-reset-trigger structure?
   stats.start_reset_trigger =
     stats.unique_flags.has(ReqFlag.TRIGGER) &&
-    flat.hit_targets > 0 &&
+    stats.hit_targets > 0 &&
     (stats.unique_flags.has(ReqFlag.RESETIF) || stats.unique_flags.has(ReqFlag.RESETNEXTIF));
 
   return stats;

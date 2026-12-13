@@ -11,6 +11,9 @@ export class Issue {
   target;
   severity;
   detail = [];
+  // Rich presence macro name, set only on macro issues.
+  /** @type {string} */
+  macro;
   constructor(type, target, detail = null) {
     this.type = type;
     this.severity = type.severity;

@@ -318,44 +318,40 @@ describe("Util: assess_achievement", () => {
 });
 
 describe("Util: array note coverage", () => {
-  for (const [offset, missing] of [
+  it.each([
     [8, false],
     [56, false],
     [64, true],
     [12, true],
-  ]) {
-    it(`checks array offset ${offset} against its record fields and bounds`, () => {
-      game.notes.add(
-        new CodeNote(
-          0x1000,
-          "[32-bit pointer] Root\n+0x00: [4x16 bytes] Records\n+|0x08: [8-bit] State",
-        ),
-      );
-      const address = offset.toString(16).padStart(6, "0");
-      const target = makeAchievement({
-        logic: `I:0xX001000_0xH${address}=1_I:0xX001000_d0xH${address}=0`,
-      });
-      const issues = collectFeedbackNames(assess_achievement(target, game));
-      expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing ? 2 : 0);
+  ])("checks array offset %d against its record fields and bounds", (offset, missing) => {
+    game.notes.add(
+      new CodeNote(
+        0x1000,
+        "[32-bit pointer] Root\n+0x00: [4x16 bytes] Records\n+|0x08: [8-bit] State",
+      ),
+    );
+    const address = offset.toString(16).padStart(6, "0");
+    const target = makeAchievement({
+      logic: `I:0xX001000_0xH${address}=1_I:0xX001000_d0xH${address}=0`,
     });
-  }
+    const issues = collectFeedbackNames(assess_achievement(target, game));
+    expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing ? 2 : 0);
+  });
 });
 
 describe("Util: direct array note coverage", () => {
-  for (const [offset, missing] of [
+  it.each([
     [8, false],
     [56, false],
     [64, true],
     [12, false],
-  ]) {
-    it(`checks direct offset ${offset} against the containing array`, () => {
-      game.notes.add(new CodeNote(0x1000, "[4x16 bytes] Records\n|0x08: [8-bit] State"));
-      const address = (0x1000 + offset).toString(16).padStart(6, "0");
-      const target = makeAchievement({ logic: `0xH${address}=1_d0xH${address}=0` });
-      const issues = collectFeedbackNames(assess_achievement(target, game));
-      expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing ? 2 : 0);
-    });
-  }
+  ])("checks direct offset %d against the containing array", (offset, missing) => {
+    game.notes.add(new CodeNote(0x1000, "[4x16 bytes] Records\n|0x08: [8-bit] State"));
+    const address = (0x1000 + offset).toString(16).padStart(6, "0");
+    const target = makeAchievement({ logic: `0xH${address}=1_d0xH${address}=0` });
+    const issues = collectFeedbackNames(assess_achievement(target, game));
+    expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(missing ? 2 : 0);
+  });
 
   it("keeps every in-bounds OAM byte in the 228 fixture documented", () => {
     loadFixtureSet();
@@ -370,7 +366,7 @@ describe("Util: direct array note coverage", () => {
 });
 
 describe("Util: inferred pointer feedback", () => {
-  for (const [text, inferred, warns] of [
+  it.each([
     ["Player - Powerup [2 Bytes]\n--- +00 | Mario [8bit]\n--- +01 | Luigi [8bit]", true, true],
     ["[32-bit] Player\n+0x04: [8-bit] Pointer flags", true, true],
     ["[32-bit] Player\r+0x04: [8-bit] State", true, true],
@@ -381,29 +377,27 @@ describe("Util: inferred pointer feedback", () => {
     ["[2x8 bytes] Records\n|0x04: [8-bit] State", false, false],
     ["", false, false],
     ["--- +00 | Yellow Switch Palace [8bit]\n------ 00 | Not activated", false, false],
-  ]) {
-    it(`explains only inferred pointers for ${JSON.stringify(text)}`, () => {
-      const note = new CodeNote(0x1000, text);
-      game.notes.add(note);
-      expect(note.isInferredPointer()).toBe(inferred);
-      const report = assess_achievement(makeAchievement({ logic: "0xH001000=2" }), game);
-      const issues = report.issues
-        .flat()
-        .filter((issue) => issue.type === Feedback.POINTER_COMPARISON);
-      expect(issues).toHaveLength(warns ? 1 : 0);
-      if (warns) {
-        if (inferred) {
-          const html = renderToStaticMarkup(issues[0].detail);
-          expect(html).toStartWith("<ul><li>");
-          expect(html).toEndWith("</li></ul>");
-          expect(html).toContain("plus-prefixed fields");
-          expect(html).toContain("inline array/struct notation");
-        } else {
-          expect(issues[0].detail).toBeNull();
-        }
+  ])("explains only inferred pointers for %j", (text, inferred, warns) => {
+    const note = new CodeNote(0x1000, text);
+    game.notes.add(note);
+    expect(note.isInferredPointer()).toBe(inferred);
+    const report = assess_achievement(makeAchievement({ logic: "0xH001000=2" }), game);
+    const issues = report.issues
+      .flat()
+      .filter((issue) => issue.type === Feedback.POINTER_COMPARISON);
+    expect(issues).toHaveLength(warns ? 1 : 0);
+    if (warns) {
+      if (inferred) {
+        const html = renderToStaticMarkup(issues[0].detail);
+        expect(html).toStartWith("<ul><li>");
+        expect(html).toEndWith("</li></ul>");
+        expect(html).toContain("plus-prefixed fields");
+        expect(html).toContain("inline array/struct notation");
+      } else {
+        expect(issues[0].detail).toBeNull();
       }
-    });
-  }
+    }
+  });
 
   for (const logic of ["0xH001000=0", "0xH001000=0xH001004", "I:0xX001000_0xH000004=1"]) {
     it(`does not add a pointer comparison warning for ${logic}`, () => {

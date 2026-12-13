@@ -501,6 +501,7 @@ class NoteNode {
   content = "";
   parent = null;
   children = [];
+  /** @type {NoteKind} */
   kind = NoteKind.VALUE;
   stride = 0;
   fieldPrefix = null;

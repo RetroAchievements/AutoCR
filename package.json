@@ -12,6 +12,7 @@
     "format:check": "oxfmt --check",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "typecheck": "bun check",
     "test": "bun test",
     "benchmark:titlecase": "bun scripts/titlecase-benchmark.js"
   },
@@ -22,6 +23,9 @@
   "devDependencies": {
     "@nkzw/eslint-plugin": "2.0.0",
     "@nkzw/oxlint-config": "2.0.1",
+    "@types/bun": "1.4.4",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
     "oxfmt": "0.71.0",
     "oxlint": "1.86.0"
   }
