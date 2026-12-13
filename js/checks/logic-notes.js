@@ -23,14 +23,6 @@ export const LogicNoteFeedback = Object.freeze({
     desc: "Comparison between pointer and non-zero value is usually incorrect, unless pointing to data in ROM.",
     ref: [],
   },
-  MISSING_ENUMERATION: {
-    type: "logic",
-    severity: FeedbackSeverity.FAIL,
-    desc: "A value was used that doesn't match any of the enumerated values in the code note.",
-    ref: [
-      "https://docs.retroachievements.org/guidelines/content/code-notes.html#adding-values-and-labels",
-    ],
-  },
   MISSING_NOTE_RP: {
     type: "rp",
     severity: FeedbackSeverity.FAIL,
@@ -223,51 +215,7 @@ export function* check_pointers(logic, game) {
   }
 }
 
-// oxlint-disable-next-line no-unused-vars
-function* check_missing_enum(logic, game) {
-  for (const g of logic.groups) {
-    for (const [ri, req] of g.entries()) {
-      if (ri > 0 && g[ri - 1].flag === ReqFlag.ADDADDRESS) {
-        continue;
-      }
-      const creq = req.canonicalize();
-
-      if (creq.lhs.type.addr && creq.rhs && creq.rhs.type === ReqType.VALUE) {
-        for (const note of game.notes) {
-          if (note.contains(creq.lhs.value) && note.enum) {
-            let found = false;
-            enumloop: for (const e of note.enum) {
-              if (e.value === creq.rhs.value) {
-                found = true;
-                break enumloop;
-              }
-            }
-
-            if (!found) {
-              yield new Issue(
-                LogicNoteFeedback.MISSING_ENUMERATION,
-                req,
-                <ul>
-                  <li>
-                    Enumeration <code>0x{creq.rhs.value.toString(16).padStart(2, "0")}</code> not
-                    found for note at address <code>{toDisplayHex(creq.lhs.value)}</code>
-                  </li>
-                </ul>,
-              );
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-export const LOGIC_NOTE_TESTS = [
-  check_missing_notes,
-  check_mismatch_notes,
-  check_pointers,
-  //	check_missing_enum,
-];
+export const LOGIC_NOTE_TESTS = [check_missing_notes, check_mismatch_notes, check_pointers];
 
 export function* get_rp_notes_issues(logic, where, game) {
   for (const g of logic.groups) {

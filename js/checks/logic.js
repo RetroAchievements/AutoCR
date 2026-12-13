@@ -1,4 +1,4 @@
-import { PAUSERESET, ReqFlag, ReqType, ReqAddrType, ReqOperand, Requirement } from "../logic";
+import { PAUSERESET, ReqFlag, ReqType, ReqAddrType, ReqOperand } from "../logic";
 import { FeedbackSeverity, Issue } from "./issue";
 import { LOGIC_NOTE_TESTS } from "./logic-notes";
 
@@ -62,12 +62,6 @@ export const LogicFeedback = Object.freeze({
     severity: FeedbackSeverity.ERROR,
     desc: "Some memory regions are unsafe, redundant, or should not otherwise be used for achievement logic.",
     ref: ["https://docs.retroachievements.org/developer-docs/console-specific-tips.html"],
-  },
-  SOURCE_MOD_MEASURED: {
-    type: "logic",
-    severity: FeedbackSeverity.ERROR,
-    desc: "Placing a source modification on a Measured requirement can cause faulty values in older versions of RetroArch (pre-1.10.1).",
-    ref: ["https://discord.com/channels/310192285306454017/386068797921951755/1247501391908307027"],
   },
   PAUSELOCK_NO_RESET: {
     type: "logic",
@@ -691,43 +685,6 @@ function* check_uuo_addhits(logic) {
           yield new Issue(LogicFeedback.ADDHITS_WITHOUT_TARGET, req);
         }
         has_addhits = false;
-      }
-    }
-  }
-}
-
-// oxlint-disable-next-line no-unused-vars
-function* check_source_mod_measured(logic) {
-  if (!logic.value) {
-    return;
-  }
-  for (const group of logic.groups) {
-    for (const [ri, req] of group.entries()) {
-      if (req.flag === ReqFlag.MEASURED && req.isModifyingOperator()) {
-        const reqclone = req.clone();
-        reqclone.flag = ReqFlag.ADDSOURCE;
-        let fixed = reqclone.toMarkdown() + "\n" + Requirement.fromString("M:0").toMarkdown();
-
-        for (let i = ri - 1; i >= 0; i--) {
-          if (group[i].isTerminating()) {
-            break;
-          }
-          fixed = group[i].toMarkdown() + "\n" + fixed;
-        }
-
-        yield new Issue(
-          LogicFeedback.SOURCE_MOD_MEASURED,
-          req,
-          <ul>
-            <li>
-              This can be fixed by using <code>AddSource</code> to add to a{" "}
-              <code>Measured Val 0</code>
-            </li>
-            <pre>
-              <code>{fixed}</code>
-            </pre>
-          </ul>,
-        );
       }
     }
   }
