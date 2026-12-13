@@ -1,9 +1,8 @@
 import { BitProficiency, PAUSERESET, ReqFlag, ReqType, MemSize } from "./logic";
-/** @import { Logic } from "./logic" */
 import { Leaderboard, AssetState } from "./achievements";
-/** @import { Achievement, LeaderboardTag, LookupRange, RichPresence } from "./achievements" */
+/** @import { Achievement, LeaderboardTag, RichPresence } from "./achievements" */
 /** @import { Game } from "./game" */
-/** @import { FormatType, Requirement } from "./logic" */
+/** @import { Logic, Requirement } from "./logic" */
 
 /**
  * @typedef {object} LogicStats
@@ -54,8 +53,6 @@ import { Leaderboard, AssetState } from "./achievements";
 /**
  * @typedef {object} RichPresenceStats
  * @property {number} mem_length
- * @property {Map<string, FormatType | null>} custom_macros
- * @property {Map<string, LookupRange[]>} lookups
  * @property {number} display_groups
  * @property {number} cond_display
  * @property {number} max_lookups
@@ -305,16 +302,9 @@ export function generate_code_note_stats(game) {
   ];
 
   if (game.rp) {
-    const display_cond_addrs = game.rp.display
-      .map((display) => display.condition)
-      .filter((cond) => cond !== null)
-      .flatMap((cond) => cond.getAddresses());
-    const lookup_addrs = game.rp.display
-      .flatMap((display) => display.lookups)
-      .flatMap((lookup) => lookup.calc.getAddresses());
     asset_addresses.push({
       asset: "Rich Presence",
-      addrs: [...display_cond_addrs, ...lookup_addrs],
+      addrs: [...game.rp.displayLogic()].flatMap(({ logic }) => logic.getAddresses()),
     });
   }
 
@@ -339,16 +329,13 @@ export function generate_code_note_stats(game) {
 export function generate_rich_presence_stats(rp) {
   const stats = {};
 
-  stats.mem_length = rp.text.length;
-  stats.custom_macros = new Map(
-    Object.entries(rp.macros).filter(([k, v]) => rp.custom_macros.has(k)),
-  );
-  stats.lookups = rp.lookups;
+  const macro_counts = rp.displayStrings.map((ds) => ds.parts.filter((p) => p.isMacro).length);
 
-  stats.display_groups = rp.display.length;
-  stats.cond_display = rp.display.filter((x) => x.condition != null).length;
-  stats.max_lookups = Math.max(...rp.display.map((x) => x.lookups.length));
-  stats.min_lookups = Math.min(...rp.display.map((x) => x.lookups.length));
+  stats.mem_length = rp.text.length;
+  stats.display_groups = rp.displayStrings.length;
+  stats.cond_display = rp.displayStrings.filter((ds) => ds.condition != null).length;
+  stats.max_lookups = Math.max(...macro_counts);
+  stats.min_lookups = Math.min(...macro_counts);
 
   stats.is_dynamic_rp = stats.max_lookups > 0 || stats.cond_display > 0;
 
@@ -499,20 +486,14 @@ export function generate_set_stats(game) {
       }
     }
 
-    game.rp?.display.forEach((display, i) => {
-      const clause = i + 1;
-      for (const addr of display.condition?.getAddresses() ?? []) {
-        _attach_source(addr, `🎮 Rich Presence Display Condition #${clause}`);
+    for (const { index, part, logic } of game.rp?.displayLogic() ?? []) {
+      const source = part
+        ? `🎮 Rich Presence Display Lookup(${part.text}) in Clause #${index + 1}`
+        : `🎮 Rich Presence Display Condition #${index + 1}`;
+      for (const addr of logic.getAddresses()) {
+        _attach_source(addr, source);
       }
-      for (const lookup of display.lookups) {
-        for (const addr of lookup.calc.getAddresses()) {
-          _attach_source(
-            addr,
-            `🎮 Rich Presence Display Lookup(${lookup.name}) in Clause #${clause}`,
-          );
-        }
-      }
-    });
+    }
 
     stats.missing_notes = new Map(
       [...addrs.entries()].filter(([x, _]) => !game.notes.some((note) => note.contains(x))),

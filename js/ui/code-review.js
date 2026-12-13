@@ -127,7 +127,8 @@ export function CodeReviewOverview() {
       : has_issue(all_assets, [Feedback.PAUSELOCK_NO_RESET])
         ? 0
         : 1,
-    (game.rp?.display.length === 1 ? 0 : 0.5) + (game.rp?.lookups.size === 0 ? 0 : 0.5),
+    (game.rp?.displayStrings.length === 1 ? 0 : 0.5) +
+      (game.rp?.scriptLookups.every((l) => l.isFormatter()) ? 0 : 0.5),
     !leaderboards.length ? "-" : 1,
     pOCA ? (-pOCA).toFixed(1) : "",
     "",

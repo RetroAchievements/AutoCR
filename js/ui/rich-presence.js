@@ -2,10 +2,9 @@
 /** @import { RichPresence, RichPresenceDisplayString, RichPresenceLookup } from "../achievements" */
 /** @import { Issue } from "../checks/issue" */
 /** @import { IssueGroup } from "../feedback" */
-/** @import { Requirement } from "../logic" */
+/** @import { Logic, Requirement } from "../logic" */
 
 import { useEffect, useState, useRef, useMemo, Fragment } from "react";
-import { Logic } from "../logic";
 import { LogicTable } from "./logic-table";
 import {
   HighlightedRichPresence,
@@ -68,10 +67,8 @@ function RARPTreeView({
   /** @param {"lookups" | "formatters" | "display"} cat */
   const toggle = (cat) => setExpanded((prev) => ({ ...prev, [cat]: !prev[cat] }));
 
-  const formatters = script.scriptLookups.filter(
-    (l) => l.entries.length === 0 && l.defaultVal === null,
-  );
-  const lookups = script.scriptLookups.filter((l) => l.entries.length > 0 || l.defaultVal !== null);
+  const formatters = script.getFormatters();
+  const lookups = script.getLookups();
 
   return (
     <div className="rarp-sidebar" style={{ flexBasis: sidebarWidth }}>
@@ -233,13 +230,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
   } else {
     const targetMacro = macros.find((m) => m.text === selectedLogic);
     if (targetMacro) {
-      let macroLogic;
-      try {
-        macroLogic = Logic.fromString(targetMacro.parameter, true);
-      } catch {
-        //
-      }
-
+      const macroLogic = targetMacro.logic;
       tableContent = (
         <div>
           {macroLogic ? (
@@ -336,10 +327,8 @@ function RARPDetailView({ script, selectedItem, setSelectedItem, isHex, toggleHe
     );
   }
 
-  const formatters = script.scriptLookups.filter(
-    (l) => l.entries.length === 0 && l.defaultVal === null,
-  );
-  const lookups = script.scriptLookups.filter((l) => l.entries.length > 0 || l.defaultVal !== null);
+  const formatters = script.getFormatters();
+  const lookups = script.getLookups();
 
   const item =
     selectedItem.type === "lookup" ? lookups[selectedItem.index] : formatters[selectedItem.index];
@@ -559,17 +548,11 @@ export function RichPresenceOverview() {
         }
       });
     });
+    const formatters = script.getFormatters();
+    const lookups = script.getLookups();
     script.scriptLookups.forEach((l) => {
-      const isFormatter = l.entries.length === 0 && l.defaultVal === null;
+      const isFormatter = l.isFormatter();
       const type = isFormatter ? "formatter" : "lookup";
-
-      const formatters = script.scriptLookups.filter(
-        (x) => x.entries.length === 0 && x.defaultVal === null,
-      );
-      const lookups = script.scriptLookups.filter(
-        (x) => x.entries.length > 0 || x.defaultVal !== null,
-      );
-
       const typeIndex = isFormatter ? formatters.indexOf(l) : lookups.indexOf(l);
       map[l.toRefString()] = { type, index: typeIndex, macro: "Condition" };
     });
@@ -578,12 +561,8 @@ export function RichPresenceOverview() {
 
   const { dsSeverities, lookupSeverities, formatterSeverities } = useMemo(() => {
     const dsSev = script.displayStrings.map(() => 0);
-    const formatters = script.scriptLookups.filter(
-      (x) => x.entries.length === 0 && x.defaultVal === null,
-    );
-    const lookups = script.scriptLookups.filter(
-      (x) => x.entries.length > 0 || x.defaultVal !== null,
-    );
+    const formatters = script.getFormatters();
+    const lookups = script.getLookups();
     const lSev = lookups.map(() => 0);
     const fSev = formatters.map(() => 0);
 
@@ -659,12 +638,8 @@ export function RichPresenceOverview() {
   };
 
   // Generate summary metrics
-  const lookupCount = script.scriptLookups.filter(
-    (l) => l.entries.length > 0 || l.defaultVal !== null,
-  ).length;
-  const formatterCount = script.scriptLookups.filter(
-    (l) => l.entries.length === 0 && l.defaultVal === null,
-  ).length;
+  const lookupCount = script.getLookups().length;
+  const formatterCount = script.getFormatters().length;
   const dsCount = script.displayStrings.length;
 
   // Strict Check: It is only a valid default display if it's conditionless AND static (contains no macros)

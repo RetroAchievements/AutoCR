@@ -14,6 +14,7 @@ import { Feedback, assess_achievement, assess_game, assess_leaderboard } from ".
 import { Game } from "./game";
 import { Logic } from "./logic";
 /** @import { FeedbackRule } from "./checks/issue" */
+/** @import { Requirement } from "./logic" */
 /** @import { Assessment } from "./feedback" */
 
 const FIXTURE_ROOT = new URL("../test/fixtures/", import.meta.url);
@@ -487,6 +488,22 @@ describe("Util: assess_game rich presence", () => {
     const html = renderToStaticMarkup(issues[0].detail);
     expect(html).toContain("Macro <code>Foo</code> conflicts with");
     expect(html).toContain("<code>foo</code>");
+  });
+
+  it("given a macro that reads a note with the wrong size, targets the macro's own requirement", () => {
+    game.notes.add(new CodeNote(0x0020, "[16-bit] Value"));
+    game.addRichPresence("Display:\n@Num(0xH000020)");
+
+    assess_game(game);
+
+    const issues = (game.rp?.feedback?.issues ?? [])
+      .flat()
+      .filter((issue) => issue.type === Feedback.TYPE_MISMATCH);
+    expect(issues).toHaveLength(1);
+    const macroReq = /** @type {Requirement} */ (
+      game.rp?.displayStrings[0].parts[0].logic?.groups[0][0]
+    );
+    expect(issues[0].target).toBe(macroReq);
   });
 
   it("given rich presence display addresses with no code notes, lists them as missing notes and skips comments", () => {
