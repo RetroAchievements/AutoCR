@@ -1,4 +1,5 @@
-import { BitProficiency, PAUSERESET, ReqFlag, ReqType, MemSize, Logic } from "./logic";
+import { BitProficiency, PAUSERESET, ReqFlag, ReqType, MemSize } from "./logic";
+/** @import { Logic } from "./logic" */
 import { Leaderboard, AssetState } from "./achievements";
 /** @import { Achievement, LeaderboardTag, LookupRange, RichPresence } from "./achievements" */
 /** @import { Game } from "./game" */
@@ -498,34 +499,20 @@ export function generate_set_stats(game) {
       }
     }
 
-    let displayMode = false,
-      clause = 0;
-    if (game.rp && game.rp.text) {
-      for (const line of game.rp.text.split(/\r\n|(?!\r\n)[\n-\r\u0085\u2028\u2029]/g)) {
-        if (line.toLowerCase().startsWith("display:")) {
-          displayMode = true;
-          continue;
-        }
-        if (displayMode) {
-          for (const m of line.matchAll(/^(\?(.+)\?)?(.+)$/g)) {
-            clause++;
-            if (m[1]) {
-              for (const addr of Logic.fromString(m[2]).getAddresses()) {
-                _attach_source(addr, `🎮 Rich Presence Display Condition #${clause}`);
-              }
-            }
-            for (const m2 of m[3].matchAll(/@([ _a-z][ _a-z0-9]*)\((.+?)\)/gi)) {
-              for (const addr of Logic.fromString(m2[2]).getAddresses()) {
-                _attach_source(
-                  addr,
-                  `🎮 Rich Presence Display Lookup(${m2[1]}) in Clause #${clause}`,
-                );
-              }
-            }
-          }
+    game.rp?.display.forEach((display, i) => {
+      const clause = i + 1;
+      for (const addr of display.condition?.getAddresses() ?? []) {
+        _attach_source(addr, `🎮 Rich Presence Display Condition #${clause}`);
+      }
+      for (const lookup of display.lookups) {
+        for (const addr of lookup.calc.getAddresses()) {
+          _attach_source(
+            addr,
+            `🎮 Rich Presence Display Lookup(${lookup.name}) in Clause #${clause}`,
+          );
         }
       }
-    }
+    });
 
     stats.missing_notes = new Map(
       [...addrs.entries()].filter(([x, _]) => !game.notes.some((note) => note.contains(x))),

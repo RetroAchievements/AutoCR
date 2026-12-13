@@ -489,9 +489,9 @@ describe("Util: assess_game rich presence", () => {
     expect(html).toContain("<code>foo</code>");
   });
 
-  it("given rich presence display addresses with no code notes, lists them as missing notes", () => {
+  it("given rich presence display addresses with no code notes, lists them as missing notes and skips comments", () => {
     game.notes.add(new CodeNote(0x0001, "[8-bit] Unrelated"));
-    game.addRichPresence("Display:\n?0xH000010=1?At @Lv(0xH000020)\nPlain");
+    game.addRichPresence("Display:\n// @Number(0xH000030)\n?0xH000010=1?At @Lv(0xH000020)\nPlain");
 
     assess_game(game);
 
