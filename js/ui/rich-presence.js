@@ -2,10 +2,9 @@
 /** @import { RichPresence, RichPresenceDisplayString, RichPresenceLookup } from "../achievements" */
 /** @import { Issue } from "../checks/issue" */
 /** @import { IssueGroup } from "../feedback" */
-/** @import { Requirement } from "../logic" */
+/** @import { Logic, Requirement } from "../logic" */
 
 import { useEffect, useState, useRef, useMemo, Fragment } from "react";
-import { Logic } from "../logic";
 import { LogicTable } from "./logic-table";
 import {
   HighlightedRichPresence,
@@ -231,13 +230,7 @@ function RARPDisplayEditor({ ds, isHex, toggleHex, selectedItem, setSelectedItem
   } else {
     const targetMacro = macros.find((m) => m.text === selectedLogic);
     if (targetMacro) {
-      let macroLogic;
-      try {
-        macroLogic = Logic.fromString(targetMacro.parameter, true);
-      } catch {
-        //
-      }
-
+      const macroLogic = targetMacro.logic;
       tableContent = (
         <div>
           {macroLogic ? (
