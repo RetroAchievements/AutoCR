@@ -69,7 +69,8 @@ app.get("/pack/:id", async (req, res) => {
     console.log(`[request] pack ${gameid}`);
 
     const pack = {};
-    pack.game = await doRequest({ r: "achievementsets", u: username, t: token, g: gameid });
+    // v === 2 means "include unpublished leaderboards"
+    pack.game = await doRequest({ r: "achievementsets", u: username, t: token, g: gameid, v: 2 });
     pack.notes = (await doRequest({ r: "codenotes2", t: token, g: gameid })).CodeNotes;
     res.send(pack);
   } catch (error) {
