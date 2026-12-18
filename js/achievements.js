@@ -430,6 +430,7 @@ export class Leaderboard extends Asset {
     lb.desc = row[7];
     lb.format = FormatTypeMap[row[5]];
     lb.lower_is_better = row[8] === "1";
+    lb.hidden = AssetVisibility.VISIBLE;
 
     try {
       lb.components = {
