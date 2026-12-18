@@ -266,12 +266,6 @@ export const AssetState = Object.freeze({
 });
 /** @typedef {(typeof AssetState)[keyof typeof AssetState]} AssetState */
 
-export const AssetVisibility = Object.freeze({
-  VISIBLE: { rank: 0, name: "visible", marker: "" },
-  HIDDEN: { rank: 1, name: "hiden", marker: "🌑 " },
-});
-/** @typedef {(typeof AssetVisibility)[keyof typeof AssetVisibility]} AssetVisibility */
-
 class Asset {
   id = -1;
   index = -1;
@@ -382,8 +376,6 @@ export class Leaderboard extends Asset {
   // Set by assess_leaderboard in feedback.js.
   /** @type {Assessment<LeaderboardStats>} */
   feedback;
-  /** @type {AssetVisibility} */
-  hidden;
 
   constructor() {
     super();
@@ -396,11 +388,6 @@ export class Leaderboard extends Asset {
     lb.desc = json.Description;
     lb.format = FormatTypeMap[json.Format];
     lb.lower_is_better = json.LowerIsBetter;
-
-    lb.hidden = AssetVisibility.VISIBLE;
-    if (json.Hidden) {
-      lb.hidden = AssetVisibility.HIDDEN;
-    }
 
     lb.components = {};
     try {
@@ -430,7 +417,6 @@ export class Leaderboard extends Asset {
     lb.desc = row[7];
     lb.format = FormatTypeMap[row[5]];
     lb.lower_is_better = row[8] === "1";
-    lb.hidden = AssetVisibility.VISIBLE;
 
     try {
       lb.components = {
@@ -555,7 +541,7 @@ export class AchievementSet {
 
     for (const [i, x] of ldbJson.entries()) {
       const asset = Leaderboard.fromJSON(x);
-      if (!asset || !asset.needsFeedback()) {
+      if (x.Hidden || !asset || !asset.needsFeedback()) {
         continue;
       }
       asset.index = i; // to preserve order from json file
