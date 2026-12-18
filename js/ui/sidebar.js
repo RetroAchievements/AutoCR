@@ -171,7 +171,7 @@ function LeaderboardTabs() {
             onClick={(e) => show_overview(e, <LeaderboardInfo lb={lb} />)}
           >
             <td className="asset-name">
-              📊 {lb.state.marker}
+              📊 {lb.hidden.marker} {lb.state.marker}
               {lb.title}
             </td>
           </tr>

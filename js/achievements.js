@@ -26,6 +26,7 @@ import { NoteKind } from "./note-kind";
  * @property {string} Format
  * @property {boolean} LowerIsBetter
  * @property {string} Mem
+ * @property {string} State
  * @property {boolean} [Hidden]
  */
 
@@ -265,6 +266,12 @@ export const AssetState = Object.freeze({
 });
 /** @typedef {(typeof AssetState)[keyof typeof AssetState]} AssetState */
 
+export const AssetVisibility = Object.freeze({
+  VISIBLE: { rank: 0, name: "visible", marker: "" },
+  HIDDEN: { rank: 1, name: "hiden", marker: "🌑 " },
+});
+/** @typedef {(typeof AssetVisibility)[keyof typeof AssetVisibility]} AssetVisibility */
+
 class Asset {
   id = -1;
   index = -1;
@@ -375,6 +382,8 @@ export class Leaderboard extends Asset {
   // Set by assess_leaderboard in feedback.js.
   /** @type {Assessment<LeaderboardStats>} */
   feedback;
+  /** @type {AssetVisibility} */
+  hidden;
 
   constructor() {
     super();
@@ -387,6 +396,11 @@ export class Leaderboard extends Asset {
     lb.desc = json.Description;
     lb.format = FormatTypeMap[json.Format];
     lb.lower_is_better = json.LowerIsBetter;
+
+    lb.hidden = AssetVisibility.VISIBLE;
+    if (json.Hidden) {
+      lb.hidden = AssetVisibility.HIDDEN;
+    }
 
     lb.components = {};
     try {
@@ -401,6 +415,10 @@ export class Leaderboard extends Asset {
     }
 
     lb.state = AssetState.CORE;
+    if (json.State === "unpromoted") {
+      lb.state = AssetState.UNOFFICIAL;
+    }
+
     return lb;
   }
 
@@ -536,7 +554,7 @@ export class AchievementSet {
 
     for (const [i, x] of ldbJson.entries()) {
       const asset = Leaderboard.fromJSON(x);
-      if (x.Hidden || !asset || !asset.needsFeedback()) {
+      if (!asset || !asset.needsFeedback()) {
         continue;
       }
       asset.index = i; // to preserve order from json file
