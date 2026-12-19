@@ -1,5 +1,6 @@
 import { Logic, FormatTypeMap, MemSize } from "./logic";
 import { NoteKind } from "./note-kind";
+import { uniqueId } from "./unique-id";
 
 /** @import { Assessment } from "./feedback" */
 /** @import { FormatType } from "./logic" */
@@ -276,7 +277,7 @@ class Asset {
   desc;
   #ref = "";
   constructor() {
-    this.#ref = crypto.randomUUID();
+    this.#ref = uniqueId();
   }
 
   needsFeedback() {
@@ -1474,7 +1475,7 @@ export class RichPresenceLookup {
     this.defaultVal = null;
     /** @type {LookupEntry[]} */
     this.entries = [];
-    this.#ref = crypto.randomUUID();
+    this.#ref = uniqueId();
   }
   isFormatter() {
     return this.entries.length === 0 && this.defaultVal === null;
@@ -1510,7 +1511,7 @@ export class RichPresenceDisplayString {
     this.condition = null; // AutoCR Logic object
     /** @type {RichPresenceDisplayPart[]} */
     this.parts = [];
-    this.#ref = crypto.randomUUID();
+    this.#ref = uniqueId();
   }
   toRefString() {
     return `display-${this.#ref}`;

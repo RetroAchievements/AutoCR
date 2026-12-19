@@ -16,56 +16,13 @@ bun install
 
 ## Run locally
 
-### Dev run
-
-To get a dev run with hot reload:
+Start the dev server with hot reload:
 
 ```shell
-bun run dev
+bun dev
 ```
 
-### Build run
-
-Build the project:
-
-```shell
-bun run build
-```
-
-Serve the built artifacts:
-
-```shell
-bun run start
-```
-
-Open http://localhost:8080.
-
-### Run the middleware locally
-
-The middleware is a proxy server that logs in to RetroAchievements and gets achievement set data and code notes. To run it locally follow these steps.
-
-First, copy _middleware/.env.example_ to _middleware/.env.local_. Then, write your RetroAchievements credentials:
-
-```shell
-RA_USERNAME=your-ra-username
-RA_PASSWORD=your-ra-password
-```
-
-Bun reads _.env_ and _.env.local_ automatically.
-
-Then start the middleware:
-
-```shell
-cd middleware
-bun install
-bun start
-```
-
-The middleware runs at http://localhost:3000. To use it, add the `middleware` query parameter to the app URL:
-
-```
-http://localhost:8080?middleware=http://localhost:3000
-```
+Open http://localhost:3000.
 
 ## Local Checks
 
@@ -94,9 +51,7 @@ titlecaseconverter.com.
 
 ## Deployment
 
-Commits to `main` automatically deploy the repo root to [GitHub Pages](https://retroachievements.github.io/AutoCR/).
-
-The middleware currently deploys to Vercel. Changes to _server.js_ do not currently trigger a redeploy.
+Commits to `main` automatically build AutoCR and deploy it to https://autocr.retroachievements.org as a Cloudflare Worker (see _wrangler.jsonc_ and _.github/workflows/deploy.yml_). The deploy needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
 
 ## Contributing
 

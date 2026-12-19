@@ -1,5 +1,6 @@
 import { ReqType, ConditionFormatter } from "./logic";
 import { NoteKind } from "./note-kind";
+import { uniqueId } from "./unique-id";
 /** @import { MemSize, Requirement, ReqOperand, NotesLookup, NoteRange } from "./logic" */
 /** @import { ChainPart } from "./achievements" */
 
@@ -2208,7 +2209,7 @@ class AccumulatorProcessor extends LogicProcessor {
       const rawBlocks = this.prepareDisplayBlocks(chains[0]);
       const displayBlocks = this.deduplicateBlocks(rawBlocks, ctx);
 
-      const id = crypto.randomUUID();
+      const id = uniqueId();
       result.detailedDrillDowns[id] = this.generateChainDetails(
         displayBlocks,
         ctx,
@@ -2380,7 +2381,7 @@ class AccumulatorProcessor extends LogicProcessor {
           sbDetails += `- ${name} ... ${instanceVal}\n`;
         }
 
-        const id = crypto.randomUUID();
+        const id = uniqueId();
         result.detailedDrillDowns[id] = sbDetails;
 
         const expandToken = `[[EXPAND:${id}:Show ${count} groups]]`;
@@ -2402,7 +2403,7 @@ class AccumulatorProcessor extends LogicProcessor {
         const rawBlocks = this.prepareDisplayBlocks(chain);
         const displayBlocks = this.deduplicateBlocks(rawBlocks, ctx);
 
-        const id = crypto.randomUUID();
+        const id = uniqueId();
         result.detailedDrillDowns[id] = this.generateChainDetails(
           displayBlocks,
           ctx,
@@ -3123,7 +3124,7 @@ export class LogicExplainer {
             if (names.length > 5) {
               const shortList = names.slice(0, 3).join(", ");
               const hiddenList = names.slice(3).join(", ");
-              const listId = crypto.randomUUID();
+              const listId = uniqueId();
 
               details[listId] = hiddenList;
               headerNames = `${shortList}... [[EXPAND:${listId}:and ${names.length - 3} more]]`;
@@ -3152,7 +3153,7 @@ export class LogicExplainer {
             }
           }
 
-          const arrayId = crypto.randomUUID();
+          const arrayId = uniqueId();
           details[arrayId] = sbIndent.trim();
           sb += `[[EXPAND:${arrayId}:Array Details]]\n\n`;
         } else if (isMultiRegion) {
@@ -3163,7 +3164,7 @@ export class LogicExplainer {
           if (names.length > 5) {
             const shortList = names.slice(0, 3).join(", ");
             const hiddenList = names.slice(3).join(", ");
-            const listId = crypto.randomUUID();
+            const listId = uniqueId();
 
             details[listId] = hiddenList;
             headerNames = `${shortList}... [[EXPAND:${listId}:and ${names.length - 3} more]]`;
@@ -3191,7 +3192,7 @@ export class LogicExplainer {
           if (names.length > 5) {
             const shortList = names.slice(0, 3).join(", ");
             const hiddenList = names.slice(3).join(", ");
-            const listId = crypto.randomUUID();
+            const listId = uniqueId();
 
             details[listId] = hiddenList;
             headerNames = `${shortList}... [[EXPAND:${listId}:and ${names.length - 3} more]]`;

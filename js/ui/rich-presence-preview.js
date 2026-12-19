@@ -4,6 +4,16 @@ import { Logic } from "../logic";
 
 // --- RICH PRESENCE SIMULATOR & UI ---
 
+/** @param {string} text */
+function escapeHtml(text) {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
 /** @param {string} t */
 function addLookups(t) {
   return t.replaceAll(
@@ -53,7 +63,7 @@ export function HighlightedRichPresence({ script, onLogicSelected = null }) {
   let rptext = script
     .split(/\r\n|(?!\r\n)[\n-\r\u0085\u2028\u2029]/g)
     .map((line) => {
-      line = line.trim();
+      line = escapeHtml(line.trim());
       if (display) {
         line = line.startsWith("?")
           ? line.replaceAll(

@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["js", "scripts"]
+  "include": ["js", "scripts", "server"]
 }

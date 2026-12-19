@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { ConnectError, clearSavedLogin, fetchServerPack, getSavedLogin, logIn } from "./connect";
 import { assess_game } from "./feedback";
 import { initAutoCRSidebarLayout } from "./ui/layout";
 import { clearSelected, route_change } from "./ui/navigation";
@@ -9,11 +10,40 @@ const sidebar = createRoot(/** @type {HTMLElement} */ (document.getElementById("
 const filePicker = /** @type {HTMLInputElement} */ (document.getElementById("file-picker"));
 const gameIdInput = /** @type {HTMLInputElement} */ (document.getElementById("game-id"));
 const loadingOverlay = /** @type {HTMLElement} */ (document.getElementById("loading-overlay"));
+const loginForm = /** @type {HTMLFormElement} */ (document.getElementById("ra-login"));
+const loginError = /** @type {HTMLElement} */ (document.getElementById("ra-login-error"));
+const account = /** @type {HTMLElement} */ (document.getElementById("ra-account"));
+const accountUser = /** @type {HTMLElement} */ (document.getElementById("ra-account-user"));
 
-// You can point to your own local middleware with ?middleware=http://localhost:3000.
-const MIDDLEWARE_URL = (
-  new URLSearchParams(location.search).get("middleware") ?? "https://autocr-tools.vercel.app"
-).replace(/\/+$/, "");
+function render_login() {
+  const login = getSavedLogin();
+  loginForm.hidden = login !== null;
+  account.hidden = login === null;
+  accountUser.textContent = login?.user ?? "";
+}
+
+loginForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const fields = new FormData(loginForm);
+  loginError.textContent = "";
+  try {
+    await logIn(String(fields.get("username")), String(fields.get("password")));
+  } catch (error) {
+    loginError.textContent = error instanceof Error ? error.message : String(error);
+    return;
+  }
+  loginForm.reset();
+  render_login();
+  main();
+});
+
+/** @type {HTMLElement} */ (document.getElementById("ra-sign-out")).addEventListener(
+  "click",
+  () => {
+    clearSavedLogin();
+    render_login();
+  },
+);
 
 /** @param {number} id */
 function reset_loaded(id) {
@@ -145,36 +175,45 @@ function main(event) {
   if (location.hash.startsWith("#!/")) {
     const parts = location.hash.toLowerCase().split("/");
     switch (parts[1]) {
-      case "game":
+      case "game": {
         if (Number(parts[2]) === game.id) {
           return route_change();
+        }
+
+        const login = getSavedLogin();
+        if (!login) {
+          loginError.textContent = `Sign in to load game ${parts[2]}.`;
+          return;
         }
 
         // Keep the previous ID until the pack arrives and sets the new one.
         reset_loaded(game.id);
         loadingOverlay.classList.add("shown");
-        fetch(`${MIDDLEWARE_URL}/pack/${parts[2]}`)
-          .then((response) => {
-            if (!response.ok) {
-              throw new Error(`HTTP error! status: ${response.status}`);
-            }
-            return response.json();
-          })
+        fetchServerPack(login, Number(parts[2]))
           .then((data) => {
             game.addServerPack(data);
             update();
           })
           .catch((error) => {
+            if (error instanceof ConnectError && error.status === 401) {
+              // The token was replaced or revoked. Reloading shows the sign-in form again.
+              clearSavedLogin();
+              location.reload();
+              return;
+            }
+            loginError.textContent = error instanceof Error ? error.message : String(error);
             console.error("Error fetching data:", error);
           })
           .finally(() => {
             loadingOverlay.classList.remove("shown");
           });
         return;
+      }
     }
   }
 }
 
+render_login();
 main();
 window.onhashchange = main;
 initAutoCRSidebarLayout();

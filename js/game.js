@@ -15,7 +15,7 @@ export class Game {
     this.id = id;
   }
 
-  // Load a response from the middleware's /pack endpoint.
+  // Load the achievement sets and code notes that fetchServerPack() gets from RetroAchievements.
   /** @param {ServerPackJSON} pack */
   addServerPack(pack) {
     this.id = pack.game.GameId;

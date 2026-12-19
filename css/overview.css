@@ -183,6 +183,17 @@ ul li {
   padding-bottom: 25px;
 }
 
+#ra-login p,
+#ra-account {
+  margin: 0 0 10px;
+}
+
+#ra-login-error {
+  color: red;
+  min-height: 1.5em;
+  margin: 0 0 10px;
+}
+
 #ui-instructions {
   color: red;
   text-align: center;
