@@ -27,6 +27,7 @@ import { uniqueId } from "./unique-id";
  * @property {string} Format
  * @property {boolean} LowerIsBetter
  * @property {string} Mem
+ * @property {string} State
  * @property {boolean} [Hidden]
  */
 
@@ -402,6 +403,9 @@ export class Leaderboard extends Asset {
     }
 
     lb.state = AssetState.CORE;
+    if (json.State === "unpromoted") {
+      lb.state = AssetState.UNOFFICIAL;
+    }
     return lb;
   }
 
