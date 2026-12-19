@@ -37,14 +37,6 @@ loginForm.addEventListener("submit", async (event) => {
   main();
 });
 
-/** @type {HTMLElement} */ (document.getElementById("ra-sign-out")).addEventListener(
-  "click",
-  () => {
-    clearSavedLogin();
-    render_login();
-  },
-);
-
 /** @param {number} id */
 function reset_loaded(id) {
   reset_game(id);
