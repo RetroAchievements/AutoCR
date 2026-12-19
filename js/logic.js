@@ -1,4 +1,5 @@
 import { NoteKind } from "./note-kind";
+import { uniqueId } from "./unique-id";
 /** @import { ChainPart, CodeNote, NoteMatch, NoteNode } from "./achievements" */
 
 /** @param {number} addr */
@@ -335,7 +336,7 @@ export class Requirement {
     this.rhs = rhs;
     this.hits = hits;
 
-    this.#ref = crypto.randomUUID();
+    this.#ref = uniqueId();
   }
 
   toRefString() {

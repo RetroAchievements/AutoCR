@@ -1,0 +1,12 @@
+{
+  "name": "autocr",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": ["/dorequest.php"],
+  },
+  "routes": [{ "pattern": "autocr.retroachievements.org", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+}

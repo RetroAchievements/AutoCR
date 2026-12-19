@@ -5,9 +5,8 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .hooks",
-    "dev": "bun ./index.html --console",
+    "dev": "bun server/dev.js",
     "build": "bun build ./index.html --production --sourcemap=linked --outdir=dist",
-    "start": "bunx serve dist/ -l 8080",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",

@@ -17,9 +17,9 @@ export default defineConfig({
         browser: false,
         node: true,
       },
-      files: ["middleware/**"],
+      files: ["server/**"],
       rules: {
-        "no-console": "off", // middleware request/error logging goes to stdout/stderr
+        "no-console": "off", // server logging goes to stdout/stderr
       },
     },
   ],

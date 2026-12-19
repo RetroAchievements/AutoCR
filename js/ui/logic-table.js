@@ -12,6 +12,7 @@ import { ReqFlag, ConditionFormatter, ReqType } from "../logic";
 import { copy_to_clipboard, KeywordList } from "./shared";
 import { game } from "./state";
 import { TooltipManager } from "./tooltip";
+import { uniqueId } from "../unique-id";
 
 /**
  * @param {{
@@ -315,8 +316,8 @@ export function LogicTable({
   const effectiveIsHex = isHex !== null && isHex !== undefined ? isHex : internalIsHex;
 
   const flatIssues = issues.flat();
-  const collapseID = "collapse-addaddress-" + crypto.randomUUID();
-  const aliasID = "show-aliases-" + crypto.randomUUID();
+  const collapseID = "collapse-addaddress-" + uniqueId();
+  const aliasID = "show-aliases-" + uniqueId();
 
   const handleToggleHex = () => {
     if (toggleHex) {

@@ -23,7 +23,7 @@ If you use AI tools (Claude Code, Cursor, Copilot, etc.), follow our [AI/LLM Con
 
 ## Checks and conventions
 
-See [README.md](../README.md) for local setup, available scripts, and middleware instructions.
+See [README.md](../README.md) for local setup, available scripts, and deployment instructions.
 
 - **Formatting, linting, types, and tests:** Run `bun run format`, `bun run lint`, `bun run typecheck`, and `bun run test` (see `package.json` for all scripts). CI runs these checks on every pull request, and `bun install` sets up a pre-commit hook that runs them automatically.
 - **Emulator and toolkit parity:** Keep console memory regions, trigger parsing, and code note behavior aligned with `rcheevos` and `RAIntegration` where applicable.
