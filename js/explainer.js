@@ -2,7 +2,7 @@ import { ReqType, ConditionFormatter } from "./logic";
 import { NoteKind } from "./note-kind";
 import { uniqueId } from "./unique-id";
 /** @import { MemSize, Requirement, ReqOperand, NotesLookup, NoteRange } from "./logic" */
-/** @import { ChainPart } from "./achievements" */
+/** @import { AddressChain } from "./logic" */
 
 // --------------------------------------------------
 // Infrastructure & Basic Processors
@@ -95,39 +95,25 @@ class ExplanationContext {
       return "";
     }
 
-    // Use resolver (handles Redirects and Pointers)
+    const chain = this.buildChainInfo(index);
     const alias = ConditionFormatter.resolveAlias(
       addrVal,
-      this.group,
-      index,
       this.notesLookup,
+      chain,
       this.rangeCache,
     );
     if (alias) {
       return `[${alias}]`;
     }
 
-    // Check for Pointer chain context (AddAddress on previous line)
-    if (this.group && index > 0 && index <= this.group.length) {
-      const prevReq = this.group[index - 1];
-
-      // If it IS Array Indexing (determined by no code note on lhs), we treat it as a direct memory read + modifier.
-      if (
-        prevReq &&
-        prevReq.flag &&
-        prevReq.flag.name === "AddAddress" &&
-        prevReq.lhs.isMemory() &&
-        ConditionFormatter.getEffectiveNote(this.notesLookup, prevReq.lhs.value)
-      ) {
-        const hexAddr = "0x" + addrVal.toString(16).toUpperCase();
-        if (suppressPointers) {
-          return `[... + ${hexAddr}]`;
-        }
-        return `[Pointer ... + ${hexAddr}]`;
-      }
+    const hexAddr = "0x" + addrVal.toString(16).toUpperCase();
+    if (ConditionFormatter.isUnresolvedChain(chain)) {
+      return `[Computed address + ${hexAddr}]`;
     }
-
-    return `Memory 0x${addrVal.toString(16).toUpperCase()}`;
+    if (chain.length) {
+      return suppressPointers ? `[... + ${hexAddr}]` : `[Pointer ... + ${hexAddr}]`;
+    }
+    return `Memory ${hexAddr}`;
   }
 
   // Shared Helper: Format values (0x10 vs 16)
@@ -265,71 +251,10 @@ class ExplanationContext {
   // Helper to reconstruct pointer chain info for ConditionFormatter
   /**
    * @param {number} index
-   * @returns {ChainPart[]}
+   * @returns {AddressChain}
    */
   buildChainInfo(index) {
-    if (!this.group || index <= 0) {
-      return [];
-    }
-
-    /** @type {ChainPart[]} */
-    const chainContext = [];
-    /** @type {Requirement[]} */
-    const stack = [];
-    let scan = index - 1;
-    while (scan >= 0) {
-      if (scan >= this.group.length) {
-        scan--;
-        continue;
-      }
-      const req = this.group[scan];
-      if (req && req.flag && req.flag.name === "AddAddress") {
-        stack.unshift(req);
-        scan--;
-      } else {
-        break;
-      }
-    }
-
-    // Handle Array Indexing (Index + Base)
-    // If an AddAddress chain starts with something that has no code note, we assume it is an Index.
-    if (stack.length > 0) {
-      while (stack.length > 1) {
-        const firstReq = stack[0];
-        if (
-          !firstReq.lhs.isMemory() ||
-          !ConditionFormatter.getEffectiveNote(this.notesLookup, firstReq.lhs.value)
-        ) {
-          stack.shift();
-        } else {
-          break;
-        }
-      }
-      // Ensure we don't accidentally preserve a non-address value if it's the only one left
-      if (stack.length === 1) {
-        const firstReq = stack[0];
-        if (
-          !firstReq.lhs.isMemory() ||
-          !ConditionFormatter.getEffectiveNote(this.notesLookup, firstReq.lhs.value)
-        ) {
-          stack.shift();
-        }
-      }
-    }
-
-    for (let i = 0; i < stack.length; i++) {
-      const req = stack[i];
-      if (req.lhs.isMemory()) {
-        chainContext.push({
-          type: chainContext.length === 0 ? "base" : "offset",
-          value: req.lhs.value,
-        });
-      }
-      if (req.rhs?.isMemory()) {
-        chainContext.push({ type: "offset", value: req.rhs.value });
-      }
-    }
-    return chainContext;
+    return ConditionFormatter.getAddressChainForRow(this.group, index, this.notesLookup);
   }
 
   /**
@@ -1553,7 +1478,7 @@ class AsciiStringProcessor extends LogicProcessor {
       let baseAddr = conditions[idx].lhs.value;
       let offsetSum = 0;
 
-      if (chainInfo.length > 0) {
+      if (chainInfo.length > 0 && !ConditionFormatter.isUnresolvedChain(chainInfo)) {
         const baseObj = chainInfo.find((x) => x.type === "base");
         if (baseObj) {
           baseAddr = baseObj.value;
@@ -1576,6 +1501,9 @@ class AsciiStringProcessor extends LogicProcessor {
     /** @param {number} idx */
     const getPointerFingerprint = (idx) => {
       const chain = ctx.buildChainInfo(idx);
+      if (ConditionFormatter.isUnresolvedChain(chain)) {
+        return null;
+      }
       if (chain.length === 0) {
         return "";
       }
@@ -1620,7 +1548,7 @@ class AsciiStringProcessor extends LogicProcessor {
     let totalLinesConsumed = 1;
 
     let scan = index + 1;
-    while (scan < conditions.length) {
+    while (startFingerprint !== null && scan < conditions.length) {
       // SKIP: AddAddress lines (we assume they are setting up the next check)
       let skippedLines = 0;
       while (scan < conditions.length && conditions[scan].flag?.name === "AddAddress") {
@@ -1649,8 +1577,9 @@ class AsciiStringProcessor extends LogicProcessor {
         break;
       }
 
-      // Check if it belongs to the same Pointer (if applicable)
-      if (startFingerprint && getPointerFingerprint(scan) !== startFingerprint) {
+      // Consecutive offsets do not establish adjacency for an unresolved address.
+      const nextFingerprint = getPointerFingerprint(scan);
+      if (nextFingerprint === null || (startFingerprint && nextFingerprint !== startFingerprint)) {
         break;
       }
 

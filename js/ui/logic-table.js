@@ -1,7 +1,7 @@
 /* oxlint-disable react/static-components */
 /** @import { ReactNode } from "react" */
 /** @import { ChangeEvent } from "react" */
-/** @import { ChainPart } from "../achievements" */
+/** @import { AddressChain } from "../logic" */
 /** @import { Issue } from "../checks/issue" */
 /** @import { IssueGroup } from "../feedback" */
 /** @import { LogicStats as LogicStatsType } from "../stats" */
@@ -18,7 +18,7 @@ import { uniqueId } from "../unique-id";
  * @param {{
  *   operand: ReqOperand | null,
  *   skipNote?: boolean,
- *   chainInfo?: ChainPart[],
+ *   chainInfo?: AddressChain,
  *   showAliases?: boolean,
  *   contextOperand?: ReqOperand | null,
  *   group?: Requirement[] | null,
@@ -28,11 +28,9 @@ import { uniqueId } from "../unique-id";
 function OperandCells({
   operand,
   skipNote = false,
-  chainInfo = /** @type {ChainPart[]} */ ([]),
+  chainInfo = /** @type {AddressChain} */ ([]),
   showAliases = false,
   contextOperand = /** @type {ReqOperand | null} */ (null),
-  group = null,
-  rowIndex = -1,
 }) {
   function OperandValue() {
     if (operand == null) {
@@ -50,7 +48,7 @@ function OperandCells({
       /** @type {ReactNode} */
       let displayValue = null;
       if (showAliases) {
-        const alias = ConditionFormatter.resolveAlias(addr, group, rowIndex, game.notes, null);
+        const alias = ConditionFormatter.resolveAlias(operand.value, game.notes, chainInfo);
         if (alias) {
           // Set title to full alias so hover shows full text if truncated
           displayValue = (
@@ -76,7 +74,9 @@ function OperandCells({
         displayValue = memaddr;
       }
 
-      const note_text = game.notes.get_text(addr, chainInfo);
+      const note_text = ConditionFormatter.isUnresolvedChain(chainInfo)
+        ? null
+        : game.notes.get_text(operand.value, chainInfo);
 
       if (!skipNote && note_text) {
         return (
@@ -180,7 +180,7 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
     header = `Value Group ${gi + 1}`;
   }
 
-  /** @type {ChainPart[]} */
+  /** @type {AddressChain} */
   let chain_context = [];
 
   return (
@@ -204,31 +204,10 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
         const match = [...issues.entries()].filter(([_, issue]) => issue.target === req);
         const isAddAddress = req.flag === ReqFlag.ADDADDRESS;
 
-        const operand_chain_context_for_this_row = [...chain_context];
+        const operand_chain_context_for_this_row = chain_context;
 
-        // Calculate context for the NEXT row, even if this one is hidden
-        if (isAddAddress) {
-          // If starting a chain with an address that lacks a code note, assume Array Indexing (Index + Base).
-          // Do not add the Index to the chain context, so the Base (next line) resolves as a direct address.
-          const isArrayIndexing =
-            chain_context.length === 0 &&
-            (!req.lhs.isMemory() ||
-              !ConditionFormatter.getEffectiveNote(game.notes, req.lhs.value));
-
-          if (!isArrayIndexing) {
-            if (req.lhs.isMemory()) {
-              chain_context.push({
-                type: chain_context.length === 0 ? "base" : "offset",
-                value: req.lhs.value,
-              });
-            }
-            if (req.rhs?.isMemory()) {
-              chain_context.push({ type: "offset", value: req.rhs.value });
-            }
-          }
-        } else {
-          chain_context = [];
-        }
+        // Calculate context for the next row, even if this one is hidden.
+        chain_context = ConditionFormatter.advanceAddressChain(chain_context, req, game.notes);
 
         // If collapsed, do not render the row at all.
         // This ensures CSS nth-child striping works correctly on visible rows.
@@ -258,9 +237,7 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
             {/* LHS: Pass group/rowIndex for pointer resolving */}
             <OperandCells
               chainInfo={operand_chain_context_for_this_row}
-              group={group}
               operand={req.lhs}
-              rowIndex={ri}
               showAliases={showAliases}
               skipNote={false}
             />
@@ -271,9 +248,7 @@ function LogicGroup({ group, gi, logic, issues, showAliases, collapseAddAddress 
             <OperandCells
               chainInfo={operand_chain_context_for_this_row}
               contextOperand={req.lhs}
-              group={group}
               operand={req.rhs}
-              rowIndex={ri}
               showAliases={showAliases}
               skipNote={false}
             />
