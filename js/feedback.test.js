@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { beforeEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -12,7 +12,7 @@ import { SetFeedback } from "./checks/set";
 import { WritingFeedback } from "./checks/writing";
 import { Feedback, assess_achievement, assess_game, assess_leaderboard } from "./feedback";
 import { Game } from "./game";
-import { Logic } from "./logic";
+import { ConditionFormatter, Logic } from "./logic";
 /** @import { FeedbackRule } from "./checks/issue" */
 /** @import { Requirement } from "./logic" */
 /** @import { Assessment } from "./feedback" */
@@ -439,6 +439,47 @@ describe("Util: inferred pointer feedback", () => {
       expect(issues).not.toContain("POINTER_COMPARISON");
     });
   }
+});
+
+describe("Util: indexed pointer notes", () => {
+  test.each(["0xX000200", "{recall}"])("does not require a leaf note with RHS %s", (rhs) => {
+    game.notes.add(new CodeNote(0x100, "[32-bit pointer] Player"));
+    game.notes.add(new CodeNote(0x200, "[32-bit] Dynamic offset"));
+    const target = makeAchievement({ logic: `K:0xX000200_I:0xX000100+${rhs}_0xH000004=1` });
+    expect(collectFeedbackNames(assess_achievement(target, game))).not.toContain("MISSING_NOTE");
+  });
+
+  test.each([
+    ["[32-bit] Slot", true, 0, "000100"],
+    ["[32-bit] Slot", false, 1, "000100"],
+    [null, true, 2, "000100"],
+    ["[4x4 bytes] Slots\n|0x00: [32-bit] Slot", true, 0, "000104"],
+  ])(
+    "checks the indexed chain with index note %j and leaf note %s",
+    (indexNote, leafNote, expectedMissingNoteCount, indexAddress) => {
+      if (indexNote) {
+        game.notes.add(new CodeNote(0x100, indexNote));
+      }
+      game.notes.add(
+        new CodeNote(0x2000, `[32-bit pointer] Player${leafNote ? "\n+0x04: [8-bit] State" : ""}`),
+      );
+      const target = makeAchievement({ logic: `I:0xX${indexAddress}*4_I:0xX002000_0xH000004=1` });
+      const issues = collectFeedbackNames(assess_achievement(target, game));
+      expect(issues.filter((name) => name === "MISSING_NOTE")).toHaveLength(
+        expectedMissingNoteCount,
+      );
+      const alias = ConditionFormatter.resolveAlias(
+        "0x000004",
+        game.notes,
+        ConditionFormatter.getAddressChainForRow(target.logic.groups[0], 2, game.notes),
+      );
+      if (indexNote && leafNote) {
+        expect(alias).toContain("State");
+      } else {
+        expect(alias).toBe("");
+      }
+    },
+  );
 });
 
 describe("Util: assess_achievement title case", () => {
