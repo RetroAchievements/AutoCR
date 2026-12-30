@@ -6,7 +6,7 @@ const USER_AGENT = "AutoCR/1.0";
 /** @type {Record<string, string[]>} */
 const ALLOWED_PARAMS = {
   login2: ["u", "p"],
-  achievementsets: ["u", "t", "g"],
+  achievementsets: ["u", "t", "g", "v"],
   codenotes2: ["g"],
 };
 

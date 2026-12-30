@@ -62,7 +62,8 @@ export async function logIn(username, password) {
  */
 export async function fetchServerPack(login, gameId) {
   const [game, notes] = await Promise.all([
-    connectRequest({ r: "achievementsets", u: login.user, t: login.token, g: gameId }),
+    // v === 2 means "include unpublished leaderboards"
+    connectRequest({ r: "achievementsets", u: login.user, t: login.token, g: gameId, v: 2 }),
     connectRequest({ r: "codenotes2", g: gameId }),
   ]);
 
